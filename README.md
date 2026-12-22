@@ -1,7 +1,7 @@
 # MetsiWatch · Root 7
 
 Demo of MetsiWatch, Root 7's water loss screening tool for South African municipalities.
-It joins a water balance from billing data with free satellite images, in four plain steps:
+It joins a water balance from billing data with free satellite images, in four steps:
 
 1. Where is the town losing water? (water balance per zone)
 2. Where is the ground wet when it should be dry? (Sentinel-2 dry-season moisture screen)
