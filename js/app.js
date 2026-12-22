@@ -15,7 +15,7 @@
   var STORE = 'metsiwatch-marks-v1';
   var STEPS = ['Where water is lost', 'Where the ground is wet', 'Where to send crews', 'What crews found'];
 
-  var S = { step: 1, run: null, spots: [], bal: null, source: '', zone: null, sel: null, minScore: 50, map: null, layers: {}, markers: {}, showAll: false };
+  var S = { step: 1, run: null, spots: [], bal: null, source: '', zone: null, sel: null, minScore: 70, map: null, layers: {}, markers: {}, showAll: false, seen: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
   var fmt = function (n, d) { return n == null ? '–' : Number(n).toLocaleString('en-ZA', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); };
   var pct = function (x, d) { return x == null ? '–' : fmt(x * 100, d == null ? 0 : d) + '%'; };
@@ -64,13 +64,13 @@
   /* ---------- steps ---------- */
   function drawSteps() {
     $('#steps').innerHTML = STEPS.map(function (t, i) {
-      var n = i + 1, cls = n === S.step ? 'now' : 'done';
+      var n = i + 1, cls = n === S.step ? 'now' : (S.seen[n] ? 'done' : 'todo');
       return '<li class="' + cls + '"><button type="button" data-go="' + n + '"' + (n === S.step ? ' aria-current="step"' : '') + '><b>' + n + '</b>' + t + '</button></li>';
     }).join('');
     $('#where').textContent = 'Step ' + S.step + ' of 4: ' + STEPS[S.step - 1];
   }
   function go(n, focus) {
-    S.step = n;
+    S.step = n; S.seen[n] = true;
     for (var i = 1; i <= 4; i++) $('#s' + i).hidden = i !== n;
     drawSteps();
     if (n === 2) { initMap(); setTimeout(function () { S.map.invalidateSize(); }, 60); }

@@ -102,3 +102,6 @@
 .mw-after{margin-top:2.2rem}
 .mw-limits li span{color:var(--dim)}
 @media (max-width:640px){.mw-zone{grid-template-columns:1fr auto}.mw-zone .bar{grid-column:1/-1;grid-row:3}.mw-crew li{grid-template-columns:2rem 1fr}.mw-crew .go{grid-column:2;justify-content:flex-start}}
+/* steps not yet opened: still clickable, shown as waiting */
+.mc-steps .todo button{border-top-color:var(--line-2);color:var(--faint);cursor:pointer}
+.mc-steps .todo button:hover{color:var(--text);border-top-color:var(--dim)}
