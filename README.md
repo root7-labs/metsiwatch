@@ -1,6 +1,6 @@
-# Water Loss Screen (working name) · Root 7
+# MetsiWatch · Root 7
 
-Demo of Root 7's water loss screen for South African municipalities: a water balance from billing data, and satellite
+Demo of MetsiWatch, Root 7's water loss screen for South African municipalities: a water balance from billing data, and satellite
 screening for likely leaks, joined into one crew list. Static site, no build step; Vercel serves the files as they are.
 
 - `index.html`, `css/`, `js/app.js`: the app.

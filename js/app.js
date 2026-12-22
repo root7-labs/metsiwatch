@@ -3,7 +3,7 @@
    Water balance and zones: sample (Root 7 WaterBalance test data, precomputed). */
 (function () {
   'use strict';
-  var BRAND = 'Water Loss Screen';                 // working name: swap here when the product name is chosen
+  var BRAND = 'MetsiWatch';
   var SUPABASE_URL = 'https://qevclchmziypuxbswxwi.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_78HeBUuWAA19xjHtM3dHpQ_DUpXjdWB';   // publishable key: read-only, row level security on
   var AREA = 'SES';
@@ -12,7 +12,7 @@
   var SPLIT = { lon: 29.40, lat: -23.855 };
   var ZONE_OF = function (s) { return (s.lat >= SPLIT.lat ? (s.lon < SPLIT.lon ? 'Zone A' : 'Zone B') : (s.lon < SPLIT.lon ? 'Zone C' : 'Zone D')); };
   var MARKS = { '': 'Not visited', found: 'Leak found', none: 'No leak', other: 'Other cause' };
-  var STORE = 'r7-leak-marks-v1';
+  var STORE = 'metsiwatch-marks-v1';
 
   var S = { run: null, spots: [], bal: null, source: '', zone: 'Zone D', sel: null, minScore: 50, map: null, layers: {}, markers: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
