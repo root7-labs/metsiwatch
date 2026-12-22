@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Water Loss Screen · Root 7</title>
+<meta name="description" content="Root 7's water loss screen for South African municipalities: a water balance from billing data, and satellite screening for likely leaks, joined into one crew list.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prata&family=Public+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin>
+<link rel="stylesheet" href="css/app.css?v=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2306080B' stroke='%238ED8C2' stroke-width='3'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%238ED8C2'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#overview"><span class="mark" aria-hidden="true"></span><span><b data-brand>Water Loss Screen</b><small>by Root 7</small></span></a>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#overview" data-tab="overview">Overview</a>
+    <a href="#map" data-tab="map">Satellite screen</a>
+    <a href="#balance" data-tab="balance">Water balance</a>
+    <a href="#crews" data-tab="crews">Crew list</a>
+    <a href="#method" data-tab="method">Method and data</a>
+  </nav>
+  <span class="demo-tag" title="Demonstration build">Demo · not yet validated</span>
+</header>
+
+<main>
+<!-- OVERVIEW -->
+<section id="v-overview" class="view">
+  <div class="hero">
+    <p class="eyebrow">Seshego and western Polokwane, Limpopo · dry season 2026</p>
+    <h1>Send leak crews where the water is going, not where it was last year.</h1>
+    <p class="lede">Two signals, one list. The water balance shows which supply zones lose the most water. Satellite screening shows where in those zones the ground has turned wet in the dry season. Crews start at the spots where both agree.</p>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid2">
+    <article class="panel">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><b>Water balance.</b> Bulk meter readings and the billing export give non-revenue water per supply zone, with a grade on every line (measured, calculated, estimated, assumed).</li>
+        <li><b>Satellite screen.</b> Free Copernicus Sentinel-2 images every five days. In the dry season, a patch of ground that stays wetter than its surroundings, and wetter than in past years, is a candidate leak.</li>
+        <li><b>Crew list.</b> Spots are ranked by signal strength and by how much the zone is losing. Crews mark each spot: leak found, no leak, or another cause. That record tests and improves the screen.</li>
+      </ol>
+    </article>
+    <article class="panel">
+      <h2>What is real here</h2>
+      <ul class="realness">
+        <li><span class="pill real">Real</span> Satellite screen: 8 clear Sentinel-2 passes from June to September 2026, compared with 24 passes from the same months of 2023 to 2025, for a 9 km by 7 km area.</li>
+        <li><span class="pill sample">Sample</span> Water balance and supply zones: test data from Root 7's WaterBalance preview. Zone boundaries are drawn for the demo. A municipality's own files replace both.</li>
+        <li><span class="pill pending">Not yet</span> Field checks. No spot has been visited, and the method has not been reviewed by a water-loss engineer. Every spot is a place to look, not a confirmed leak.</li>
+      </ul>
+    </article>
+  </div>
+  <article class="panel wide">
+    <div class="panel-head"><h2>Zones at a glance</h2><span class="note">Balance figures are sample data. Spot counts are from real satellite data.</span></div>
+    <div id="zone-table"></div>
+  </article>
+</section>
+
+<!-- MAP -->
+<section id="v-map" class="view">
+  <div class="map-wrap">
+    <div id="map" role="region" aria-label="Satellite map"></div>
+    <aside class="side">
+      <div class="side-head">
+        <h2>Candidate wet spots</h2>
+        <p class="note" id="map-src"></p>
+        <div class="toggles">
+          <label><input type="checkbox" id="t-moist" checked> Moisture layer</label>
+          <label><input type="checkbox" id="t-zones" checked> Sample zones</label>
+          <label class="range">Minimum score <input type="range" id="t-min" min="50" max="90" step="1" value="50"><output id="t-min-o">50</output></label>
+        </div>
+      </div>
+      <div id="spot-detail" class="detail" hidden></div>
+      <ol id="spot-list" class="spot-list"></ol>
+    </aside>
+  </div>
+</section>
+
+<!-- BALANCE -->
+<section id="v-balance" class="view">
+  <div class="section-head">
+    <h1 class="h2">Water balance by supply zone</h1>
+    <p class="lede small">IWA water balance for 12 months, built from a bulk supply file and a billing export. <span class="pill sample">Sample data</span> Example Local Municipality is not a real place.</p>
+  </div>
+  <div class="zone-pick" id="zone-pick" role="tablist"></div>
+  <div class="grid2">
+    <article class="panel"><h2>Where the water went</h2><div id="bal-bar"></div><div id="bal-lines"></div></article>
+    <article class="panel"><h2>Non-revenue water, month by month</h2><div id="bal-month"></div>
+      <h2 class="mt">Billing and meter problems found</h2><div id="bal-find"></div></article>
+  </div>
+</section>
+
+<!-- CREWS -->
+<section id="v-crews" class="view">
+  <div class="section-head row">
+    <div>
+      <h1 class="h2">Crew list</h1>
+      <p class="lede small">Spots ranked by satellite signal and by the zone's real losses. Mark each spot after the visit. Marks stay in this browser for the demo.</p>
+    </div>
+    <div class="actions"><button class="btn ghost" id="crew-reset">Clear marks</button><button class="btn" id="crew-csv">Download CSV</button></div>
+  </div>
+  <div class="crew-sum" id="crew-sum"></div>
+  <div class="panel flush"><div id="crew-table"></div></div>
+</section>
+
+<!-- METHOD -->
+<section id="v-method" class="view">
+  <div class="section-head"><h1 class="h2">Method and data</h1><p class="lede small">What the screen does, what it can't do, and the licence for every source.</p></div>
+  <div class="grid2">
+    <article class="panel prose">
+      <h2>Satellite screen</h2>
+      <p>For each 10 m square of ground, the screen reads two indices from Sentinel-2: NDVI for greenness and NDMI for moisture. Clouds and shadows are removed with the scene classification layer that comes with each image.</p>
+      <p>A square becomes a candidate when, in the June to September dry season, it is:</p>
+      <ul>
+        <li>wetter than the ground within about 150 m of it (NDMI at least 0.10 above the local median),</li>
+        <li>wetter in at least three quarters of the clear passes, not just once,</li>
+        <li>wetter than the same square in the same months of the three years before,</li>
+        <li>inside a built-up area, where pipes run, and</li>
+        <li>not open water, a river bank, a park or a field (with a 60 m buffer).</li>
+      </ul>
+      <p>Neighbouring squares join into one spot. Spots larger than 3,000 m² and spots that turned sharply green (a new lawn or crop) are set aside. The score weighs moisture contrast (40%), change from past years (30%), how often it showed (20%) and size (10%).</p>
+      <h3>Known limits</h3>
+      <ul>
+        <li>Garden watering, new roofs, construction and storm-water ponding can also look wet. Field checks sort these out, and their results tune the screen.</li>
+        <li>10 m squares can't place a leak to the metre. A spot tells a crew which block to walk with a listening stick.</li>
+        <li>Leaks that drain straight into sewers or storm-water never reach the surface and can't be seen.</li>
+        <li>The thresholds are first settings. They have not been tested against known leaks.</li>
+      </ul>
+      <h2 class="mt">Water balance</h2>
+      <p>The balance follows the International Water Association layout. It needs no loggers or network model: only the bulk supply file and the billing export a municipality already has. Apparent losses can't be measured from those files, so they are taken as 20% of water losses, the No Drop default, and marked as assumed.</p>
+    </article>
+    <article class="panel prose">
+      <h2>Sources and licences</h2>
+      <table class="tbl">
+        <thead><tr><th>Source</th><th>Used for</th><th>Licence</th></tr></thead>
+        <tbody>
+          <tr><td>Copernicus Sentinel-2 Level-2A, via the public Sentinel-2 COG archive on AWS</td><td>Satellite screen, true-colour image</td><td>Free, full and open, commercial use allowed. Credit: “Contains modified Copernicus Sentinel data 2023 to 2026”.</td></tr>
+          <tr><td>Root 7 WaterBalance test data</td><td>Sample balance and findings</td><td>Root 7's own. Not a real municipality.</td></tr>
+          <tr><td>Municipality's own bulk and billing files (in use)</td><td>Real balance per zone</td><td>The municipality's data, under a data-sharing agreement and POPIA.</td></tr>
+        </tbody>
+      </table>
+      <p class="note">Department of Water and Sanitation datasets (No Drop, Blue Drop) are not used in the product, because their terms don't allow commercial use without permission.</p>
+      <h2 class="mt">This screening run</h2>
+      <dl class="facts" id="run-facts"></dl>
+      <h2 class="mt">Data storage</h2>
+      <p>Spots are served from Root 7's Supabase database. No personal information is held: the satellite layer has none, and the sample balance is generated test data.</p>
+    </article>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <span>© 2026 Root 7 (Pty) Ltd · <a href="https://root7.co.za/" rel="noopener">root7.co.za</a></span>
+  <span id="attrib">Contains modified Copernicus Sentinel data 2023 to 2026</span>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin></script>
+<script src="js/app.js?v=1"></script>
+</body>
+</html>
