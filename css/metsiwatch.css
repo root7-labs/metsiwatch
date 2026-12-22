@@ -17,7 +17,7 @@
 .mw-zone .bar i{display:block;height:100%;border-radius:99px;background:var(--error)}
 .mw-zone .say{grid-column:1/-1;margin:.2rem 0 0;color:var(--dim);font-size:.96rem;line-height:1.45}
 .mw-zone .say b{color:var(--text);font-weight:500}
-.mw-zone .facts{color:var(--faint);font-size:.9rem;white-space:nowrap}
+.mw-zone .mw-facts{color:var(--faint);font-size:.9rem;white-space:nowrap}
 .mw-fold{margin-top:1.2rem}
 .mw-fold .ml-chips{margin:.6rem 0 1rem}
 .mw-balbar .stack{display:flex;height:14px;border-radius:99px;overflow:hidden;margin:.4rem 0 .7rem}
@@ -59,14 +59,14 @@
 .mw-spots li.sel{background:var(--root-wash);box-shadow:inset 3px 0 0 var(--root)}
 .mw-spots .rk{color:var(--faint);font-size:.9rem}
 .mw-spots .nm{color:var(--text);font-weight:500}
-.mw-spots .sub,.mw-crew .sub,.mw-record .sub{display:block;color:var(--faint);font-size:.86rem}
+.mw-sub{display:block;color:var(--faint);font-size:.86rem}
 .mw-score{display:inline-flex;flex-direction:column;align-items:center;min-width:3rem;color:var(--text);font-family:var(--display);font-size:1.3rem;line-height:1}
 .mw-score small{font-family:var(--sans);font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);margin-top:.2rem}
 .mw-detail{border:1px solid var(--line);border-radius:12px;background:var(--bg-2);padding:1.1rem 1.2rem}
 .mw-empty{margin:0;color:var(--faint)}
 .mw-detail h3{margin:0;font-family:var(--display);font-weight:400;font-size:1.6rem}
-.mw-detail .chip{height:170px;margin:.9rem 0;border-radius:10px;border:1px solid var(--line);background-color:var(--bg);background-repeat:no-repeat;position:relative}
-.mw-detail .chip::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:2px solid var(--root);border-radius:50%}
+.mw-chip{height:170px;margin:.9rem 0;border-radius:10px;border:1px solid var(--line);background-color:var(--bg);background-repeat:no-repeat;position:relative}
+.mw-chip::after{content:"";position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border:2px solid var(--root);border-radius:50%}
 .mw-why{list-style:none;margin:0;padding:0}
 .mw-why li{display:grid;grid-template-columns:auto 1fr;gap:.7rem;padding:.55rem 0;border-top:1px solid var(--line);color:var(--dim);line-height:1.45}
 .mw-why li:first-child{border-top:0}

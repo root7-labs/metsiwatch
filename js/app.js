@@ -88,8 +88,8 @@
       '<p>About ' + fmt(w.real.volume / 1000) + ' million litres leaked out of its pipes in 12 months, and the satellite found ' + w.spots.length + ' wet spots there. <span class="mw-pill sample">Sample data</span></p>';
     $('#zone-list').innerHTML = S.zones.map(function (z) {
       return '<div class="mw-zone"><h3>' + z.name + '</h3><div class="bar" aria-hidden="true"><i style="width:' + (z.nrw.share / maxShare * 100) + '%"></i></div>' +
-        '<div><span class="big">' + pct(z.nrw.share) + '</span> <span class="facts">lost</span></div>' +
-        '<p class="say">' + advice(z) + ' <span class="facts">· ' + z.spots.length + ' wet spots, ' + z.strong + ' strong</span></p></div>';
+        '<div><span class="big">' + pct(z.nrw.share) + '</span> <span class="mw-facts">lost</span></div>' +
+        '<p class="say">' + advice(z) + ' <span class="mw-facts">· ' + z.spots.length + ' wet spots, ' + z.strong + ' strong</span></p></div>';
     }).join('');
     balance();
   }
@@ -146,7 +146,7 @@
       S.markers[s.code] = m; S.layers.spots.addLayer(m);
     });
     $('#spot-list').innerHTML = list.map(function (s) {
-      return '<li data-code="' + s.code + '" tabindex="0"' + (S.sel === s.code ? ' class="sel"' : '') + '><span class="rk">' + s.rank + '</span><span><span class="nm">' + s.code + '</span><span class="sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes</span></span><span class="mw-score">' + fmt(s.score) + '<small>score</small></span></li>';
+      return '<li data-code="' + s.code + '" tabindex="0"' + (S.sel === s.code ? ' class="sel"' : '') + '><span class="rk">' + s.rank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes</span></span><span class="mw-score">' + fmt(s.score) + '<small>score</small></span></li>';
     }).join('') || '<li>No spots at this score. Move the slider down.</li>';
     $('#spot-list').onclick = function (e) { var li = e.target.closest('li[data-code]'); if (li) select(li.dataset.code); };
     $('#spot-list').onkeydown = function (e) { var li = e.target.closest('li[data-code]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(li.dataset.code); } };
@@ -161,7 +161,7 @@
     S.map.flyTo([s.lat, s.lon], 16.5, { duration: 0.8 });
     var strength = s.score >= 75 ? 'a strong signal' : s.score >= 60 ? 'a medium signal' : 'a weak signal';
     $('#spot-detail').innerHTML = '<h3>' + s.code + '</h3><p class="mw-src" style="margin-top:.2rem">' + s.zone + ' (sample zone) · score ' + fmt(s.score) + ' of 100, ' + strength + '</p>' +
-      '<div class="chip" id="chip" role="img" aria-label="Close-up satellite view of ' + s.code + '"></div>' +
+      '<div class="mw-chip" id="chip" role="img" aria-label="Close-up satellite view of ' + s.code + '"></div>' +
       '<p class="mc-h" style="margin-top:.4rem">Why it was flagged</p><ul class="mw-why">' +
       '<li><i></i><span><b>Wet in ' + s.passes + ' of ' + S.n + '</b> clear dry-season satellite passes in ' + S.run.current_year + '.</span></li>' +
       '<li><i></i><span><b>Wetter than the ground right around it.</b></span></li>' +
@@ -191,7 +191,7 @@
     $('#crew-verdict').innerHTML = '<span class="ml-tag low">Today\u2019s list</span><h3>Start with ' + S.crew[0].code + ', then work down the list.</h3><p>' + (z[mainZone] === 5 ? 'All of the first 5 spots are' : z[mainZone] + ' of the first 5 spots are') + ' in ' + mainZone + ', the zone losing the most water.</p>';
     var list = S.showAll ? S.crew : S.crew.slice(0, 10);
     $('#crew-list').innerHTML = list.map(function (s) {
-      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes · about ' + fmt(s.area_m2) + ' m²</span></span>' +
+      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes · about ' + fmt(s.area_m2) + ' m²</span></span>' +
         '<span class="go"><button type="button" data-show="' + s.code + '">See on map</button><a target="_blank" rel="noopener" href="' + dirs(s) + '">Directions</a></span></li>';
     }).join('');
     $('#crew-all').textContent = S.showAll ? 'Show the first 10 only' : 'Show all ' + S.crew.length + ' spots';
@@ -213,7 +213,7 @@
       .map(function (k) { return '<div><b>' + k[0] + '</b><span>' + k[1] + '</span></div>'; }).join('');
     $('#record-list').innerHTML = S.crew.slice(0, S.showAll ? S.crew.length : 10).map(function (s) {
       var v = m[s.code] || '';
-      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="sub">' + s.zone + '</span></span><label><span class="mc-where">What the crew found at ' + s.code + '</span><select class="' + v + '" data-code="' + s.code + '">' +
+      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + '</span></span><label><span class="mc-where">What the crew found at ' + s.code + '</span><select class="' + v + '" data-code="' + s.code + '">' +
         Object.keys(MARKS).map(function (k) { return '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + MARKS[k] + '</option>'; }).join('') + '</select></label></li>';
     }).join('');
   }
