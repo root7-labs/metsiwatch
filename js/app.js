@@ -193,9 +193,9 @@
     S.map.fitBounds(bounds, { padding: [10, 10] });
     S.map.on('moveend', list);
     S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
-    $('#t-wet').onclick = function () { toggle(this, 'wet'); };
-    $('#t-zones').onclick = function () { toggle(this, 'zones'); };
-    $('#t-key').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#legend').hidden = !o; };
+    $('#tool-wet').onclick = function () { toggle(this, 'wet'); };
+    $('#tool-zones').onclick = function () { toggle(this, 'zones'); };
+    $('#tool-key').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#legend').hidden = !o; };
     list();
   }
   function toggle(btn, k) { var on = !btn.classList.contains('on'); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); if (on) S.layers[k].addTo(S.map); else S.map.removeLayer(S.layers[k]); }
@@ -230,7 +230,7 @@
   /* ---------- the card beside the map (a sheet on phones) ---------- */
   // Bring the map and card fully into view under the sticky section bar, so nothing on the card needs scrolling to reach.
   function showStage() {
-    var el = $('#t-map .gt-stage') || $('#t-map'); if (!el || matchMedia('(max-width:1000px)').matches) return;
+    var el = $('#t-map .gt-stage') || $('#t-map'); if (!el || (window.matchMedia && matchMedia('(max-width:1000px)').matches)) return;
     var r = el.getBoundingClientRect(); if (r.top >= 0 && r.bottom <= innerHeight) return;
     var hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
     scrollTo({ top: r.top + scrollY - hh - $('#tabs').offsetHeight - 12, behavior: 'smooth' });
