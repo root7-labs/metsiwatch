@@ -149,3 +149,4 @@
 .mw-areamore{all:unset;cursor:pointer;margin-top:.45rem;padding:.45rem .2rem;color:var(--root);font-size:.88rem;text-decoration:underline;text-underline-offset:3px}
 .mw-noarea{color:var(--faint);font-size:.88rem;padding:.4rem .2rem}
 @media (max-width:640px){.mw-arealist{grid-template-columns:1fr 1fr}.mw-arealist.open{max-height:52vh}}
+.mw-linkbtn{all:unset;cursor:pointer;color:var(--root);text-decoration:underline;text-underline-offset:3px}

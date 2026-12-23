@@ -207,7 +207,7 @@
       S.dots[s.code] = m; S.layers.spots.addLayer(m);
     });
     var at = /[?&]at=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
-    if (at && !NONE) { S.map.setView([+at[1], +at[2]], 15); if (PLACE) pin([+at[1], +at[2]], PLACE); } else if (NONE) S.map.setView([NONE.lat, NONE.lon], 14); else S.map.fitBounds(bounds, { padding: [10, 10] });
+    if (at && !NONE) { S.map.setView([+at[1], +at[2]], PLACE ? 14 : 15); if (PLACE) pin([+at[1], +at[2]], PLACE); } else if (NONE) S.map.setView([NONE.lat, NONE.lon], 14); else S.map.fitBounds(bounds, { padding: [10, 10] });
     S.map.on('moveend', list);
     S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
     $('#tool-wet').onclick = function () { toggle(this, 'wet'); };
@@ -241,9 +241,9 @@
       return '<li><button type="button" data-spot="' + s.code + '" aria-pressed="' + (S.sel === s.code) + '"><span class="gt-n t' + s.tier + '">' + s.crewRank + '</span>' +
         '<span class="gt-t">' + esc(name(s)) + '<small>' + zl(s) + ' ' + passDots(s) + (v ? ' <span class="gt-chk">' + OUT[v.o].t + '</span>' : '') + '</small></span>' +
         '<span class="mw-sc">' + fmt(s.score) + '<small>signal</small></span></button></li>';
-    }).join('') : '<li class="gt-none">' + (S.spots.length ? 'No wet spots here. Move the map to the dashed outline.' : 'No wet spots stood out in ' + esc(S.run.area) + ' this dry season. That can mean few leaks, or ground too green or too wet for the satellite to tell.') + '</li>';
+    }).join('') : '<li class="gt-none">' + (S.spots.length ? (vb.intersects(S.bounds) ? 'No wet spots stood out right here. <button type="button" class="mw-linkbtn" id="show-all">Show all ' + S.spots.length + ' in ' + esc(S.run.area) + '</button>' : 'No wet spots here. Move the map to the dashed outline.') : 'No wet spots stood out in ' + esc(S.run.area) + ' this dry season. That can mean few leaks, or ground too green or too wet for the satellite to tell.') + '</li>';
   }
-  $('#spot-list').addEventListener('click', function (e) { var b = e.target.closest('[data-spot]'); if (b) select(b.dataset.spot, true); });
+  $('#spot-list').addEventListener('click', function (e) { if (e.target.closest('#show-all')) { S.map.fitBounds(S.bounds, { padding: [10, 10] }); return; } var b = e.target.closest('[data-spot]'); if (b) select(b.dataset.spot, true); });
 
   /* ---------- the card beside the map (a sheet on phones) ---------- */
   // Bring the map and card fully into view under the sticky section bar, so nothing on the card needs scrolling to reach.
@@ -514,7 +514,7 @@
     box.innerHTML = '<p class="pd-msg">Looking for ' + esc(it.name) + '…</p>';
     Promise.resolve((S.areas || []).filter(function (a) { var b = a.bbox_lonlat; return it.lon >= b[0] && it.lon <= b[2] && it.lat >= b[1] && it.lat <= b[3]; })).then(function (a) {
       if (a && a.length) {
-        if (a[0].code === AREA && !S.none) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 15); pin([it.lat, it.lon], it.name); PLACE = it.name; history.replaceState(null, '', location.pathname + '?area=' + AREA + '&at=' + it.lat.toFixed(5) + ',' + it.lon.toFixed(5) + '&p=' + encodeURIComponent(it.name)); facts(true); return; }
+        if (a[0].code === AREA && !S.none) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 14); pin([it.lat, it.lon], it.name); PLACE = it.name; history.replaceState(null, '', location.pathname + '?area=' + AREA + '&at=' + it.lat.toFixed(5) + ',' + it.lon.toFixed(5) + '&p=' + encodeURIComponent(it.name)); facts(true); return; }
         goArea(a[0].code, [it.lat, it.lon], it.name); return;
       }
       if (true) { box.innerHTML = ''; $('#area-btn').setAttribute('aria-expanded', 'false'); $('#area-panel').hidden = true; noScreen(it); return;
