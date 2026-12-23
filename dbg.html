@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>dbg</title><pre id="o">running</pre>
+<script type="module">
+const o=document.getElementById('o'); const log=s=>o.textContent+='\n'+s;
+try{
+const {VectorTile}=await import('https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm');
+const Pbf=(await import('https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm')).default;
+log('libs ok');
+const tj=await (await fetch('https://tiles.openfreemap.org/planet')).json(); log('tj '+tj.tiles[0]);
+const d=await (await fetch('data/hotspots.json')).json(); const s=d.spots[0]; log('spot '+s.lat+','+s.lon);
+const Z=14,N=2**Z,x=Math.floor((s.lon+180)/360*N),r=s.lat*Math.PI/180,y=Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*N);
+const buf=await (await fetch(tj.tiles[0].replace('{z}',Z).replace('{x}',x).replace('{y}',y))).arrayBuffer(); log('bytes '+buf.byteLength);
+const L=new VectorTile(new Pbf(new Uint8Array(buf))).layers; log('layers '+Object.keys(L).join(','));
+if(L.transportation_name){const n=new Set();for(let i=0;i<L.transportation_name.length;i++)n.add(L.transportation_name.feature(i).properties.name);log('names '+[...n].slice(0,20).join('|'));}
+if(L.place){for(let i=0;i<L.place.length;i++){const p=L.place.feature(i).properties;log('place '+p.name+' '+p['class']);}}
+}catch(e){log('ERR '+e.message+' '+e.stack)}
+</script>
