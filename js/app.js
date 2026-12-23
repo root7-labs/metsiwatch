@@ -83,6 +83,7 @@
     else { if (!D.jobs) { D.jobs = S.order.slice(0, 5).map(function (s) { return s.code; }); save(); } S.jobs = D.jobs; }
     try { S.streets = JSON.parse(localStorage.getItem(STREETS) || '{}'); } catch (e) { S.streets = {}; }
   }
+  function zl(s) { return s.zone || (s.confidence ? s.confidence + ' confidence' : ''); }
   function name(s) { return S.streets[s.code] || 'Wet spot ' + s.code.replace(/^[A-Z]+-/, ''); }
   function visit(code) { return D.visits[code] || (S.sample ? sampleVisits()[code] : null); }
 
@@ -234,7 +235,7 @@
     $('#spot-list').innerHTML = inView.length ? inView.map(function (s) {
       var v = visit(s.code);
       return '<li><button type="button" data-spot="' + s.code + '" aria-pressed="' + (S.sel === s.code) + '"><span class="gt-n t' + s.tier + '">' + s.crewRank + '</span>' +
-        '<span class="gt-t">' + esc(name(s)) + '<small>' + s.zone + ' ' + passDots(s) + (v ? ' <span class="gt-chk">' + OUT[v.o].t + '</span>' : '') + '</small></span>' +
+        '<span class="gt-t">' + esc(name(s)) + '<small>' + zl(s) + ' ' + passDots(s) + (v ? ' <span class="gt-chk">' + OUT[v.o].t + '</span>' : '') + '</small></span>' +
         '<span class="mw-sc">' + fmt(s.score) + '<small>signal</small></span></button></li>';
     }).join('') : '<li class="gt-none">' + (S.spots.length ? 'No wet spots here. Move the map to the dashed outline.' : 'No wet spots stood out in ' + esc(S.run.area) + ' this dry season. That can mean few leaks, or ground too green or too wet for the satellite to tell.') + '</li>';
   }
@@ -371,7 +372,7 @@
     var sugg = S.order.filter(function (s) { return S.jobs.indexOf(s.code) < 0; }).slice(0, 5);
     $('#sugg-wrap').hidden = S.crewMode || !sugg.length;
     $('#sugg-list').innerHTML = sugg.map(function (s) {
-      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + s.crewRank + '</span><span><b>' + esc(name(s)) + '</b><small>' + s.zone + ' · signal ' + fmt(s.score) + '</small></span></div><div class="gt-jobacts"><button class="pd-btn" type="button" data-addjob="' + s.code + '">' + icon('g-plus') + 'Add</button><button class="pd-btn quiet" type="button" data-show="' + s.code + '">Map</button></div></li>';
+      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + s.crewRank + '</span><span><b>' + esc(name(s)) + '</b><small>' + zl(s) + ' · signal ' + fmt(s.score) + '</small></span></div><div class="gt-jobacts"><button class="pd-btn" type="button" data-addjob="' + s.code + '">' + icon('g-plus') + 'Add</button><button class="pd-btn quiet" type="button" data-show="' + s.code + '">Map</button></div></li>';
     }).join('');
   }
   document.addEventListener('click', function (e) {
@@ -419,7 +420,7 @@
     $('#visit-list').innerHTML = codes.sort(function (a, b) { return all[b].t < all[a].t ? -1 : 1; }).map(function (c) {
       var v = all[c], s = byCode(c);
       return '<li><div class="gt-vmain"><span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span>' + (v.sample ? '<span class="pd-tag">sample</span>' : '') +
-        '<b>' + esc(name(s)) + '</b><small>' + s.zone + ' · ' + new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) + '</small>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '</div>' +
+        '<b>' + esc(name(s)) + '</b><small>' + zl(s) + ' · ' + new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) + '</small>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '</div>' +
         '<div class="gt-vacts"><button class="pd-btn quiet" type="button" data-show="' + c + '">See on map</button></div></li>';
     }).join('');
     $('#toggle-sample').textContent = S.sample ? 'Hide sample results' : 'Show sample results';
