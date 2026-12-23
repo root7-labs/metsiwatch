@@ -189,13 +189,13 @@
     });
     S.layers.zones = L.layerGroup();
     if (DEMO) S.layers.zones.addTo(S.map); else { var tz = $('#tool-zones'); if (tz) tz.hidden = true; }
-    var maxNrw = Math.max.apply(null, S.zones.map(function (z) { return z.nrw.share; }));
+    if (DEMO) { var maxNrw = Math.max.apply(null, S.zones.map(function (z) { return z.nrw.share; }));
     [['Zone A', [SPLIT.lat, bb[0]], [bb[3], SPLIT.lon]], ['Zone B', [SPLIT.lat, SPLIT.lon], [bb[3], bb[2]]], ['Zone C', [bb[1], bb[0]], [SPLIT.lat, SPLIT.lon]], ['Zone D', [bb[1], SPLIT.lon], [SPLIT.lat, bb[2]]]].forEach(function (z) {
       var zo = S.zoneBy[z[0]], hot = zo.nrw.share / maxNrw;
       zo.rect = [z[1], z[2]];
       S.layers.zones.addLayer(L.rectangle([z[1], z[2]], { color: '#EDEAE3', weight: 1.2, dashArray: '4 5', fillColor: '#e8603c', fillOpacity: 0.05 + 0.13 * hot }).on('click', function (e) { L.DomEvent.stopPropagation(e); zoneCard(zo.name); }));
       S.layers.zones.addLayer(L.marker([z[2][0], z[1][1]], { interactive: true, keyboard: false, icon: L.divIcon({ className: 'mw-zlabel', html: '<b>' + z[0] + '</b> ' + pct(zo.nrw.share) + ' lost', iconSize: null, iconAnchor: [-6, -6] }) }).on('click', function () { zoneCard(zo.name); }));
-    });
+    }); }
     S.layers.spots = L.layerGroup().addTo(S.map);
     S.spots.forEach(function (s) {
       var m = L.circleMarker([s.lat, s.lon], dotStyle(s)).on('click', function (e) { L.DomEvent.stopPropagation(e); select(s.code, false); });
@@ -236,7 +236,7 @@
       return '<li><button type="button" data-spot="' + s.code + '" aria-pressed="' + (S.sel === s.code) + '"><span class="gt-n t' + s.tier + '">' + s.crewRank + '</span>' +
         '<span class="gt-t">' + esc(name(s)) + '<small>' + s.zone + ' ' + passDots(s) + (v ? ' <span class="gt-chk">' + OUT[v.o].t + '</span>' : '') + '</small></span>' +
         '<span class="mw-sc">' + fmt(s.score) + '<small>signal</small></span></button></li>';
-    }).join('') : '<li class="gt-none">No wet spots here. Move the map to the dashed outline.</li>';
+    }).join('') : '<li class="gt-none">' + (S.spots.length ? 'No wet spots here. Move the map to the dashed outline.' : 'No wet spots stood out in ' + esc(S.run.area) + ' this dry season. That can mean few leaks, or ground too green or too wet for the satellite to tell.') + '</li>';
   }
   $('#spot-list').addEventListener('click', function (e) { var b = e.target.closest('[data-spot]'); if (b) select(b.dataset.spot, true); });
 
@@ -284,7 +284,7 @@
       '</div>' +
       (s.confidence ? '<div class="mw-conf c-' + s.confidence.toLowerCase() + '"><b>' + esc(s.confidence) + ' confidence</b>' +
         (s.flags && s.flags.length ? '<ul>' + s.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '<span>No roof, paving or garden signs found</span>') + '</div>' : '') +
-      '<div class="mw-zline"><span>' + s.zone + ' loses</span><span class="gt-gapbar"><i class="b" style="width:' + (100 - z.nrw.share * 100) + '%"></i><i class="u" style="width:' + (z.nrw.share * 100) + '%"></i></span><b>' + pct(z.nrw.share) + '</b></div>' +
+      (z ? '<div class="mw-zline"><span>' + s.zone + ' loses</span><span class="gt-gapbar"><i class="b" style="width:' + (100 - z.nrw.share * 100) + '%"></i><i class="u" style="width:' + (z.nrw.share * 100) + '%"></i></span><b>' + pct(z.nrw.share) + '</b></div>' : '') +
       (v ? '<ul class="gt-vhere"><li><span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span> ' + esc(new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })) + (v.note ? ' · ' + esc(v.note) : '') + (v.sample ? ' · sample' : '') + '</li></ul>' : '') +
       '<div class="gt-acts3">' +
         '<a class="gt-act main" target="_blank" rel="noopener" href="' + dirs(s) + '">' + icon('g-dir') + 'Directions</a>' +
@@ -443,7 +443,9 @@
     var empty = $('#zones-empty');
     if (!S.bal) {
       if (!empty) $('#zone-cards').insertAdjacentHTML('beforebegin', '<div class="gt-note mw-empty" id="zones-empty">' + icon('g-bill') + '<p><b>See where the water goes in ' + esc(S.run.area) + '.</b> Add the bulk meter readings and billing totals for each supply zone, and MetsiWatch works out how much water each zone loses and what it costs. Root 7 sets this up with your water and revenue teams.</p></div>');
-      $$('#t-zones .gt-panehead .gt-pill, #zone-cards, #zone-key, #fixes, #t-zones .gt-sets, #t-zones .mc-h').forEach(function (el) { el.hidden = true; });
+      [$('#t-zones .gt-panehead .gt-pill'), $('#zone-cards'), $('#zone-key'), $('#fixes'), $('#fixes').previousElementSibling].forEach(function (el) { if (el) el.hidden = true; });
+      $('#t-zones .gt-sethint').textContent = 'Set your own tariff. Until you do, MetsiWatch uses R23.55, Polokwane\'s 2026/27 rate, to value water saved.';
+      $('#set-tariff').value = D.tariff;
       return;
     }
     var zs = S.zones.slice().sort(function (a, b) { return b.nrw.share - a.nrw.share; });
@@ -507,13 +509,13 @@
         if (a[0].code === AREA) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 15); return; }
         goArea(a[0].code, [it.lat, it.lon]); return;
       }
-      box.innerHTML = '<div class="mw-ask">' + icon('g-sat') + '<div><b>' + esc(it.name) + ' is not screened yet.</b><p>Root 7 screens new places from satellite passes once a day. Ask for it and it joins the list.</p>' +
+      box.innerHTML = '<div class="mw-ask">' + icon('g-sat') + '<div><b>' + esc(it.name) + ' is not screened yet.</b><p>Root 7 screens places in the order they are asked for, from the same satellite passes. Ask for it and it joins the list.</p>' +
         '<button type="button" class="btn btn-primary" id="ask-screen">Ask for ' + esc(it.name) + ' to be screened</button></div></div>';
       $('#ask-screen').onclick = function () {
         var b = this; b.disabled = true; b.textContent = 'Sending…';
         rpc('ls_request_area', { p_place: it.name, p_lat: it.lat, p_lon: it.lon }).then(function (r) {
           var q = r && r[0] || {}, n = q.queue_position;
-          b.outerHTML = '<p class="mw-asked">' + icon('g-check') + '<span><b>Asked.</b> ' + (q.status === 'screening' ? 'It is being screened now.' : n > 1 ? 'It is number ' + n + ' on the list.' : 'It is next on the list.') + ' Search for it again tomorrow.</span></p>';
+          b.outerHTML = '<p class="mw-asked">' + icon('g-check') + '<span><b>Asked.</b> ' + (q.status === 'screening' ? 'It is being screened now.' : n > 1 ? 'It is number ' + n + ' on the list.' : 'It is next on the list.') + ' Search for it again in a day or two.</span></p>';
         }).catch(function (e) { b.disabled = false; b.textContent = 'Try again'; toast(String(e.message || 'That did not send. Please try again.')); });
       };
     }).catch(function () { box.innerHTML = '<p class="pd-msg">That did not work. Please try again.</p>'; });
