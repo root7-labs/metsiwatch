@@ -1,6 +1,6 @@
-/* MetsiWatch by Root 7: demo. Plain JavaScript, no build step.
-   Satellite spots: real (Copernicus Sentinel-2), served from Supabase, with a local copy as fallback.
-   Water balance and zones: sample (Root 7 WaterBalance test data, precomputed). */
+/* MetsiWatch by Root 7: demo, v3 (map first). Plain JavaScript, no build step.
+   Satellite wet spots: real (Copernicus Sentinel-2), served from Supabase, with a local copy as fallback.
+   Supply zones, zone water figures and sample crew results: made up for the demo (Root 7 test data). */
 (function () {
   'use strict';
   var SUPABASE_URL = 'https://qevclchmziypuxbswxwi.supabase.co';
@@ -8,22 +8,38 @@
   var BASE = (document.currentScript && document.currentScript.dataset.base) || '';
   var AREA = 'SES';
   var IMG = { w: 1392, h: 1020 };
+  var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   // Sample supply zones for the demo. A municipality's own zone boundaries replace these.
   var SPLIT = { lon: 29.40, lat: -23.855 };
   var ZONE_OF = function (s) { return (s.lat >= SPLIT.lat ? (s.lon < SPLIT.lon ? 'Zone A' : 'Zone B') : (s.lon < SPLIT.lon ? 'Zone C' : 'Zone D')); };
-  var MARKS = { '': 'Not visited yet', found: 'Leak found', none: 'No leak', other: 'Something else (garden, drain, sewage)' };
-  var STORE = 'metsiwatch-marks-v1';
-  var STEPS = ['Where water is lost', 'Where the ground is wet', 'Where to send crews', 'What crews found'];
+  var OUT = {
+    leak: { t: 'Leak found', c: '#7C3AED' },
+    none: { t: 'No leak', c: '#3f6f5f' },
+    other: { t: 'Something else', c: '#F2B45A', sub: 'garden, drain, sewer' },
+    shut: { t: 'Could not get in', c: '#5b6670' }
+  };
+  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v1';
 
-  var S = { step: 1, run: null, spots: [], bal: null, source: '', zone: null, sel: null, minScore: 70, map: null, layers: {}, markers: {}, showAll: false, seen: {} };
+  var S = { run: null, spots: [], bal: null, source: '', map: null, layers: {}, dots: {}, sel: null, tab: 'map', crewMode: false, sample: false, streets: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
-  var fmt = function (n, d) { return n == null ? '–' : Number(n).toLocaleString('en-ZA', { maximumFractionDigits: d || 0, minimumFractionDigits: d || 0 }); };
-  var pct = function (x, d) { return x == null ? '–' : fmt(x * 100, d == null ? 0 : d) + '%'; };
-  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  var marks = function () { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { return {}; } };
-  var setMark = function (code, v) { var m = marks(); if (v) m[code] = v; else delete m[code]; localStorage.setItem(STORE, JSON.stringify(m)); };
+  var $$ = function (q, el) { return Array.prototype.slice.call((el || document).querySelectorAll(q)); };
+  var fmt = function (n, d) {
+    if (n == null || isNaN(n)) return '–';
+    var f = Math.abs(n).toFixed(d || 0).split('.'), i = f[0].replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+    return (n < 0 ? '-' : '') + i + (f[1] ? '.' + f[1] : '');
+  };
+  var pct = function (x) { return x == null ? '–' : fmt(x * 100) + '%'; };
+  var rand = function (r) { return r >= 1e6 ? 'R' + fmt(r / 1e6, 1) + ' m' : r >= 1e4 ? 'R' + fmt(r / 1e3) + ' k' : 'R' + fmt(r); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var icon = function (id) { return '<svg aria-hidden="true"><use href="#' + id + '"/></svg>'; };
   var line = function (b, key) { for (var i = 0; i < b.lines.length; i++) if (b.lines[i].key === key) return b.lines[i]; return null; };
-  var dirs = function (s) { return 'https://www.google.com/maps/search/?api=1&query=' + s.lat + ',' + s.lon; };
+  var dirs = function (s) { return 'https://www.google.com/maps/dir/?api=1&destination=' + s.lat + ',' + s.lon; };
+  var byCode = function (c) { return S.by[c]; };
+
+  /* ---------- saved state (this browser only) ---------- */
+  var D = (function () { try { return JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { return null; } })() || {};
+  D.jobs = D.jobs || null; D.visits = D.visits || {}; D.tariff = D.tariff || TARIFF; D.leakKl = D.leakKl || 5;
+  function save() { try { localStorage.setItem(STORE, JSON.stringify(D)); } catch (e) { /* private mode: keep in memory */ } }
 
   /* ---------- data ---------- */
   function sb(path) {
@@ -37,203 +53,388 @@
       .then(function (r) {
         if (!r[0].length || !r[1].length) throw new Error('empty');
         var a = r[0][0];
-        return { source: 'Root 7 database (live)', run: { area: a.name, bbox_lonlat: a.bbox_lonlat, current_scenes: a.current_scenes, baseline_scene_count: a.baseline_scene_count, current_year: a.current_year, baseline_years: a.baseline_years, generated: a.generated_at, params: a.params, excluded: a.excluded, tile: a.tile },
+        return { source: 'Root 7 database (live)', run: { area: a.name, bbox_lonlat: a.bbox_lonlat, current_scenes: a.current_scenes, baseline_scene_count: a.baseline_scene_count, current_year: a.current_year, baseline_years: a.baseline_years, generated: a.generated_at, excluded: a.excluded, tile: a.tile },
           spots: r[1].map(function (s) { return { code: s.code, rank: s.rank, score: +s.score, lat: s.lat, lon: s.lon, area_m2: s.area_m2, contrast: +s.moisture_contrast, change: +s.moisture_change, persistence: +s.persistence, ndvi_now: +s.ndvi_now, ndvi_base: +s.ndvi_baseline }; }) };
       });
-    return Promise.all([live.catch(function () { return local.then(function (d) { return { source: 'Copy saved with this page', run: d.run, spots: d.spots }; }); }), bal])
+    return Promise.all([live.catch(function () { return local.then(function (d) { return { source: 'copy saved with this page', run: d.run, spots: d.spots }; }); }), bal])
       .then(function (r) { S.run = r[0].run; S.spots = r[0].spots; S.source = r[0].source; S.bal = r[1]; prep(); });
   }
   function prep() {
-    var real = {}, max = 0;
-    S.zones = Object.keys(S.bal.zones).map(function (z) {
-      var b = S.bal.zones[z], l = line(b, 'real'); real[z] = l.share; max = Math.max(max, l.share);
-      return { name: z, nrw: line(b, 'nrw'), real: l, apparent: line(b, 'apparent') };
-    }).sort(function (a, b) { return b.nrw.share - a.nrw.share; });
-    S.n = S.run.current_scenes.length;
-    S.spots.forEach(function (s) {
-      s.zone = ZONE_OF(s);
-      s.passes = Math.round(s.persistence * S.n);
-      s.priority = Math.round(s.score * (0.5 + 0.5 * real[s.zone] / max) * 10) / 10;
+    var maxReal = 0;
+    S.zones = Object.keys(S.bal.zones).sort().map(function (z) {
+      var b = S.bal.zones[z], o = { name: z, b: b, siv: line(b, 'siv').volume, nrw: line(b, 'nrw'), real: line(b, 'real'), apparent: line(b, 'apparent'), billed: line(b, 'billedAuth'), unbilled: line(b, 'unbilledAuth') };
+      maxReal = Math.max(maxReal, o.real.share); return o;
     });
-    S.zones.forEach(function (z) { z.spots = S.spots.filter(function (s) { return s.zone === z.name; }); z.strong = z.spots.filter(function (s) { return s.score >= 70; }).length; });
-    S.crew = S.spots.slice().sort(function (a, b) { return b.priority - a.priority; });
-    S.crew.forEach(function (s, i) { s.crewRank = i + 1; });
-    S.zone = S.zones[0].name;
+    S.zoneBy = {}; S.zones.forEach(function (z) { S.zoneBy[z.name] = z; });
+    S.n = S.run.current_scenes.length; S.by = {};
+    S.spots.forEach(function (s) {
+      s.zone = ZONE_OF(s); s.passes = Math.round(s.persistence * S.n);
+      s.priority = s.score * (0.5 + 0.5 * S.zoneBy[s.zone].real.share / maxReal);
+      S.by[s.code] = s;
+    });
+    S.order = S.spots.slice().sort(function (a, b) { return b.priority - a.priority; });
+    S.order.forEach(function (s, i) { s.crewRank = i + 1; s.tier = i < 15 ? 1 : i < 40 ? 2 : 3; });
+    S.zones.forEach(function (z) { z.spots = S.spots.filter(function (s) { return s.zone === z.name; }); z.strong = z.spots.filter(function (s) { return s.tier === 1; }).length; });
+    var m = /#crew=([A-Z0-9,-]+)/.exec(location.hash);
+    if (m) { S.crewMode = true; S.jobs = m[1].split(',').filter(byCode); }
+    else { if (!D.jobs) { D.jobs = S.order.slice(0, 5).map(function (s) { return s.code; }); save(); } S.jobs = D.jobs; }
+    try { S.streets = JSON.parse(localStorage.getItem(STREETS) || '{}'); } catch (e) { S.streets = {}; }
+  }
+  function name(s) { return S.streets[s.code] || 'Wet spot ' + s.code.replace(/^[A-Z]+-/, ''); }
+  function visit(code) { return D.visits[code] || (S.sample ? sampleVisits()[code] : null); }
+
+  /* street names: one Overpass call for the roads next to every spot, cached in this browser */
+  function loadStreets() {
+    if (S.streets._done) return;
+    var q = '[out:json][timeout:25];(' + S.spots.map(function (s) { return 'way(around:150,' + s.lat + ',' + s.lon + ')["highway"]["name"];'; }).join('') + ');out tags geom;';
+    var tryAt = function (i) {
+      if (i >= OVERPASS.length) return Promise.reject(new Error('no street names'));
+      return fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .catch(function () { return tryAt(i + 1); });
+    };
+    tryAt(0).then(function (d) {
+      var ways = d.elements.filter(function (w) { return w.geometry && w.tags && w.tags.name; });
+      S.spots.forEach(function (s) {
+        var k = Math.cos(s.lat * Math.PI / 180), best = {};
+        ways.forEach(function (w) {
+          var dmin = Infinity;
+          w.geometry.forEach(function (p) { var dx = (p.lon - s.lon) * k, dy = p.lat - s.lat, dd = dx * dx + dy * dy; if (dd < dmin) dmin = dd; });
+          var n = w.tags.name; if (!(n in best) || dmin < best[n]) best[n] = dmin;
+        });
+        var names = Object.keys(best).sort(function (a, b) { return best[a] - best[b]; }).slice(0, 2);
+        if (names.length) S.streets[s.code] = names.join(' and ');
+      });
+      S.streets._done = 1;
+      try { localStorage.setItem(STREETS, JSON.stringify(S.streets)); } catch (e) { /* ignore */ }
+      refresh();
+    }).catch(function () { /* keep spot numbers */ });
   }
 
-  /* ---------- steps ---------- */
-  function drawSteps() {
-    $('#steps').innerHTML = STEPS.map(function (t, i) {
-      var n = i + 1, cls = n === S.step ? 'now' : (S.seen[n] ? 'done' : 'todo');
-      return '<li class="' + cls + '"><button type="button" data-go="' + n + '"' + (n === S.step ? ' aria-current="step"' : '') + '><b>' + n + '</b>' + t + '</button></li>';
-    }).join('');
-    $('#where').textContent = 'Step ' + S.step + ' of 4: ' + STEPS[S.step - 1];
-  }
-  function go(n, focus) {
-    S.step = n; S.seen[n] = true;
-    for (var i = 1; i <= 4; i++) $('#s' + i).hidden = i !== n;
-    drawSteps();
-    if (n === 2) { initMap(); setTimeout(function () { S.map.invalidateSize(); }, 60); }
-    if (n === 3) crew();
-    if (n === 4) record();
-    if (focus) { var h = $('#h' + n); h.focus({ preventScroll: true }); $('#steps').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    history.replaceState(null, '', '#step-' + n);
-  }
-  document.addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b) go(+b.dataset.go, true); });
-
-  /* ---------- step 1: zones ---------- */
-  function zones() {
-    var w = S.zones[0], maxShare = w.nrw.share;
-    $('#zone-verdict').innerHTML = '<span class="ml-tag high">Start here</span><h3>' + w.name + ' loses the most water: ' + pct(w.nrw.share) + ' of what it gets.</h3>' +
-      '<p>About ' + fmt(w.real.volume / 1000) + ' million litres leaked out of its pipes in 12 months, and the satellite found ' + w.spots.length + ' wet spots there. <span class="mw-pill sample">Sample data</span></p>';
-    $('#zone-list').innerHTML = S.zones.map(function (z) {
-      return '<div class="mw-zone"><h3>' + z.name + '</h3><div class="bar" aria-hidden="true"><i style="width:' + (z.nrw.share / maxShare * 100) + '%"></i></div>' +
-        '<div><span class="big">' + pct(z.nrw.share) + '</span> <span class="mw-facts">lost</span></div>' +
-        '<p class="say">' + advice(z) + ' <span class="mw-facts">· ' + z.spots.length + ' wet spots, ' + z.strong + ' strong</span></p></div>';
-    }).join('');
-    balance();
-  }
-  function advice(z) {
-    var leaks = z.real.volume >= z.apparent.volume;
-    if (z.nrw.share >= 0.35 && z.strong >= 3) return '<b>Send leak crews first.</b> High losses and strong wet-ground signals.';
-    if (z.nrw.share >= 0.35) return '<b>Check meters and billing first.</b> High losses but few wet-ground signs.';
-    if (z.strong >= 3) return '<b>Check the wet spots, then the bulk meter.</b> Losses are lower, but the ground shows signs.';
-    return leaks ? 'Lower priority. Most losses are leaks, but they are small.' : 'Lower priority. Most losses are on paper (meters and billing).';
-  }
-  var COL = { billedAuth: '#8ED8C2', unbilledAuth: '#4E9C88', apparent: '#A3ACB6', real: '#FF9C85' };
-  var PLAIN = { apparent: 'Paper losses (meters, billing, illegal use)', real: 'Real losses (leaks)', billedAuth: 'Billed to customers', unbilledAuth: 'Used but not billed, allowed' };
-  function balance() {
-    var names = ['All zones'].concat(S.zones.map(function (z) { return z.name; }).sort());
-    var cur = S.balZone || 'All zones';
-    $('#zone-pick').innerHTML = names.map(function (z) { return '<button type="button" aria-pressed="' + (z === cur) + '" data-z="' + z + '">' + z + '</button>'; }).join('');
-    $('#zone-pick').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.balZone = b.dataset.z; balance(); } };
-    var b = cur === 'All zones' ? S.bal.all : S.bal.zones[cur], siv = line(b, 'siv').volume, parts = ['billedAuth', 'unbilledAuth', 'apparent', 'real'];
-    $('#bal-bar').innerHTML = '<div class="stack">' + parts.map(function (k) { var l = line(b, k); return '<i title="' + esc(PLAIN[k]) + '" style="width:' + (l.volume / siv * 100) + '%;background:' + COL[k] + '"></i>'; }).join('') + '</div>' +
-      '<div class="legend">' + parts.map(function (k) { var l = line(b, k); return '<span><b style="background:' + COL[k] + '"></b>' + PLAIN[k] + ' ' + pct(l.volume / siv) + '</span>'; }).join('') + '</div>';
-    $('#bal-lines').innerHTML = '<thead><tr><th>Line</th><th>Kilolitres</th><th>Share</th><th>How sure</th></tr></thead><tbody>' +
-      b.lines.map(function (l) { return '<tr class="lv' + l.level + '"><td>' + esc(l.label) + '</td><td>' + fmt(l.volume) + '</td><td>' + pct(l.share, 1) + '</td><td>' + (l.grade || '–') + '</td></tr>'; }).join('') + '</tbody>';
-    var NAMES = { stuck: ['Meter reads zero for 3 months or more', 'Meter reader visits; replace the meter'], estimates: ['Estimated readings for 3 months or more', 'Send a reader for an actual reading'], unbilled: ['Water used but not billed', 'Revenue clerk fixes the tariff or account'], unmetered: ['No meter, billed a flat rate', 'Put first in line for a meter'], litres: ['Reading about 1,000 times too big', 'Billing clerk corrects the bill'], 'bulk-gap': ['Bulk meter reading missing', 'Fix the bulk meter or its reading'], 'bulk-estimated': ['Bulk meter reading estimated', 'Read or repair the bulk meter'] };
-    $('#bal-find').innerHTML = '<thead><tr><th>Problem</th><th>Accounts</th><th>Who fixes it</th></tr></thead><tbody>' +
-      S.bal.findings.map(function (f) { var n = cur === 'All zones' ? f.count : (f.byZone[cur] || 0); var nm = NAMES[f.kind] || [f.kind, '']; return '<tr><td>' + nm[0] + '</td><td>' + n + '</td><td>' + nm[1] + '</td></tr>'; }).join('') + '</tbody>';
+  /* ---------- headline numbers ---------- */
+  function kpis() {
+    var all = S.bal.all, lostR = line(all, 'nrw').volume * D.tariff, done = 0, leaks = 0;
+    S.jobs.forEach(function (c) { var v = visit(c); if (v) { done++; if (v.o === 'leak') leaks++; } });
+    var tiles = [
+      ['hot', 'g-rand', rand(lostR), 'water not paid for a year (sample)', 'zones'],
+      ['', 'g-drop', fmt(S.spots.length), 'wet spots found by satellite', 'map'],
+      ['ok', 'g-list', done + ' of ' + S.jobs.length, 'crew stops checked', 'crew'],
+      ['ok', 'g-wrench', fmt(leaks), 'leaks found', 'results']
+    ];
+    $('#kpis').innerHTML = tiles.map(function (t) { return '<li class="' + t[0] + '"><button type="button" data-goto="' + t[4] + '">' + icon(t[1]) + '<span><b>' + t[2] + '</b><span>' + t[3] + '</span></span></button></li>'; }).join('');
+    $('#tab-crew-n').textContent = S.jobs.length || '';
   }
 
-  /* ---------- step 2: map ---------- */
+  /* ---------- tabs ---------- */
+  function tab(t, keepHash) {
+    S.tab = t;
+    $$('#tabs button').forEach(function (b) { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    ['map', 'crew', 'results', 'zones'].forEach(function (k) { $('#t-' + k).hidden = k !== t; });
+    if (t === 'map') { initMap(); setTimeout(function () { S.map.invalidateSize(); }, 40); }
+    if (t === 'crew') crewList();
+    if (t === 'results') results();
+    if (t === 'zones') zones();
+    if (!keepHash && !S.crewMode) history.replaceState(null, '', '#' + t);
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tab],[data-goto]'); if (!b) return;
+    tab(b.dataset.tab || b.dataset.goto);
+    if (b.dataset.goto) $('#tabs').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  /* ---------- map ---------- */
   function initMap() {
     if (S.map) return;
     var bb = S.run.bbox_lonlat, bounds = L.latLngBounds([bb[1], bb[0]], [bb[3], bb[2]]);
-    S.map = L.map('map', { zoomSnap: 0.25, maxBounds: bounds.pad(0.15), minZoom: 13, scrollWheelZoom: false });
+    S.bounds = bounds;
+    S.map = L.map('map', { zoomSnap: 0.25, minZoom: 6, maxZoom: 18, scrollWheelZoom: true, zoomControl: true });
     S.map.attributionControl.setPrefix(false);
-    L.imageOverlay(BASE + 'data/truecolour.jpg', bounds, { attribution: 'Contains modified Copernicus Sentinel data 2026' }).addTo(S.map);
-    S.layers.moist = L.imageOverlay(BASE + 'data/moisture.png', bounds, { opacity: 0.95 }).addTo(S.map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(S.map);
+    S.layers.photo = L.imageOverlay(BASE + 'data/truecolour.jpg', bounds, { attribution: 'Contains modified Copernicus Sentinel data ' + S.run.current_year }).addTo(S.map);
+    S.layers.wet = L.imageOverlay(BASE + 'data/moisture.png', bounds, { opacity: 0.95 }).addTo(S.map);
+    L.rectangle(bounds, { color: '#8ED8C2', weight: 2, dashArray: '8 6', fill: false, interactive: false }).addTo(S.map);
     S.layers.zones = L.layerGroup().addTo(S.map);
+    var maxNrw = Math.max.apply(null, S.zones.map(function (z) { return z.nrw.share; }));
     [['Zone A', [SPLIT.lat, bb[0]], [bb[3], SPLIT.lon]], ['Zone B', [SPLIT.lat, SPLIT.lon], [bb[3], bb[2]]], ['Zone C', [bb[1], bb[0]], [SPLIT.lat, SPLIT.lon]], ['Zone D', [bb[1], SPLIT.lon], [SPLIT.lat, bb[2]]]].forEach(function (z) {
-      S.layers.zones.addLayer(L.rectangle([z[1], z[2]], { color: '#A3ACB6', weight: 1.5, dashArray: '6 6', fill: false, interactive: false }));
-      S.layers.zones.addLayer(L.marker([z[2][0] - 0.003, z[1][1] + 0.003], { interactive: false, icon: L.divIcon({ className: 'zone-label', html: z[0] + ' <span>(sample)</span>', iconSize: null, iconAnchor: [0, 0] }) }));
+      var zo = S.zoneBy[z[0]], hot = zo.nrw.share / maxNrw;
+      zo.rect = [z[1], z[2]];
+      S.layers.zones.addLayer(L.rectangle([z[1], z[2]], { color: '#EDEAE3', weight: 1.2, dashArray: '4 5', fillColor: '#e8603c', fillOpacity: 0.05 + 0.13 * hot }).on('click', function (e) { L.DomEvent.stopPropagation(e); zoneCard(zo.name); }));
+      S.layers.zones.addLayer(L.marker([z[2][0], z[1][1]], { interactive: true, keyboard: false, icon: L.divIcon({ className: 'mw-zlabel', html: '<b>' + z[0] + '</b> ' + pct(zo.nrw.share) + ' lost', iconSize: null, iconAnchor: [-6, -6] }) }).on('click', function () { zoneCard(zo.name); }));
     });
     S.layers.spots = L.layerGroup().addTo(S.map);
-    S.map.fitBounds(bounds);
-    $('#map-src').textContent = 'Spots from the ' + S.source + '. ' + S.n + ' clear satellite passes from ' + S.run.current_scenes[0] + ' to ' + S.run.current_scenes[S.n - 1] + ', compared with ' + S.run.baseline_scene_count + ' passes from the same months of ' + S.run.baseline_years.join(', ') + '.';
-    $('#t-moist').onchange = function () { this.checked ? S.layers.moist.addTo(S.map) : S.map.removeLayer(S.layers.moist); };
-    $('#t-zones').onchange = function () { this.checked ? S.layers.zones.addTo(S.map) : S.map.removeLayer(S.layers.zones); };
-    $('#t-min').oninput = function () { S.minScore = +this.value; $('#t-min-o').textContent = this.value; drawSpots(); };
-    drawSpots();
-  }
-  function drawSpots() {
-    S.layers.spots.clearLayers(); S.markers = {};
-    var list = S.spots.filter(function (s) { return s.score >= S.minScore; });
-    list.forEach(function (s) {
-      var m = L.marker([s.lat, s.lon], { icon: dot(s), title: s.code + ', score ' + s.score, riseOnHover: true }).on('click', function () { select(s.code); });
-      S.markers[s.code] = m; S.layers.spots.addLayer(m);
+    S.spots.forEach(function (s) {
+      var m = L.circleMarker([s.lat, s.lon], dotStyle(s)).on('click', function (e) { L.DomEvent.stopPropagation(e); select(s.code, false); });
+      m.bindTooltip(name(s), { direction: 'top', offset: [0, -6] });
+      S.dots[s.code] = m; S.layers.spots.addLayer(m);
     });
-    $('#spot-list').innerHTML = list.map(function (s) {
-      return '<li data-code="' + s.code + '" tabindex="0"' + (S.sel === s.code ? ' class="sel"' : '') + '><span class="rk">' + s.rank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes</span></span><span class="mw-score">' + fmt(s.score) + '<small>score</small></span></li>';
-    }).join('') || '<li>No spots at this score. Move the slider down.</li>';
-    $('#spot-list').onclick = function (e) { var li = e.target.closest('li[data-code]'); if (li) select(li.dataset.code); };
-    $('#spot-list').onkeydown = function (e) { var li = e.target.closest('li[data-code]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(li.dataset.code); } };
+    S.map.fitBounds(bounds, { padding: [10, 10] });
+    S.map.on('moveend', list);
+    S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
+    $('#t-wet').onclick = function () { toggle(this, 'wet'); };
+    $('#t-zones').onclick = function () { toggle(this, 'zones'); };
+    $('#t-key').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#legend').hidden = !o; };
+    list();
   }
-  function dot(s) { var hi = s.score >= 75; return L.divIcon({ className: '', html: '<div class="spot-dot' + (hi ? ' hi' : '') + (S.sel === s.code ? ' sel' : '') + '"></div>', iconSize: hi ? [18, 18] : [14, 14] }); }
-  function select(code) {
-    var s = S.spots.find(function (x) { return x.code === code; }); if (!s) return;
+  function toggle(btn, k) { var on = !btn.classList.contains('on'); btn.classList.toggle('on', on); btn.setAttribute('aria-pressed', on); if (on) S.layers[k].addTo(S.map); else S.map.removeLayer(S.layers[k]); }
+  function dotStyle(s) {
+    var v = visit(s.code), sel = S.sel === s.code;
+    var fill = v ? OUT[v.o].c : s.tier === 1 ? '#FF9C85' : s.tier === 2 ? '#F2B45A' : '#C9CED3';
+    return { radius: sel ? 11 : s.tier === 1 ? 8 : 6, color: sel ? '#fff' : '#0C1016', weight: sel ? 3 : 1.5, fillColor: fill, fillOpacity: 1 };
+  }
+  function paint() { S.spots.forEach(function (s) { var m = S.dots[s.code]; if (m) { m.setStyle(dotStyle(s)); m.setTooltipContent(name(s)); } }); }
+  function passDots(s, big) {
+    var h = ''; for (var i = 0; i < S.n; i++) h += '<i class="' + (i < s.passes ? 'w' : '') + '"></i>';
+    return '<span class="mw-dots' + (big ? ' big' : '') + '" role="img" aria-label="Wet in ' + s.passes + ' of ' + S.n + ' passes">' + h + '</span>';
+  }
+  function list() {
+    if (!S.map) return;
+    var vb = S.map.getBounds(), inView = S.order.filter(function (s) { return vb.contains([s.lat, s.lon]); });
+    var msg = $('#map-msg');
+    if (!vb.intersects(S.bounds)) { msg.textContent = 'Outside the screened area. Root 7 screens a town on request.'; msg.className = 'gt-mapmsg bad'; msg.hidden = false; }
+    else if (S.map.getZoom() < 12) { msg.textContent = 'Zoom in to see the wet spots'; msg.className = 'gt-mapmsg'; msg.hidden = false; }
+    else msg.hidden = true;
+    $('#list-title').textContent = inView.length === S.spots.length ? 'All wet spots' : 'Wet spots on screen';
+    $('#list-sub').textContent = inView.length + ' of ' + S.spots.length + ' · ' + S.run.area;
+    $('#spot-list').innerHTML = inView.length ? inView.map(function (s) {
+      var v = visit(s.code);
+      return '<li><button type="button" data-spot="' + s.code + '" aria-pressed="' + (S.sel === s.code) + '"><span class="gt-n t' + s.tier + '">' + s.crewRank + '</span>' +
+        '<span class="gt-t">' + esc(name(s)) + '<small>' + s.zone + ' ' + passDots(s) + (v ? ' <span class="gt-chk">' + OUT[v.o].t + '</span>' : '') + '</small></span>' +
+        '<span class="mw-sc">' + fmt(s.score) + '<small>signal</small></span></button></li>';
+    }).join('') : '<li class="gt-none">No wet spots here. Move the map to the dashed outline.</li>';
+  }
+  $('#spot-list').addEventListener('click', function (e) { var b = e.target.closest('[data-spot]'); if (b) select(b.dataset.spot, true); });
+
+  /* ---------- the card beside the map (a sheet on phones) ---------- */
+  function openCard(html) {
+    var c = $('#card'); c.innerHTML = html; c.hidden = false; c.scrollTop = 0;
+    c.focus({ preventScroll: true });
+  }
+  function closeCard() {
+    var prev = S.sel; S.sel = null; $('#card').hidden = true;
+    if (prev && S.dots[prev]) S.dots[prev].setStyle(dotStyle(byCode(prev)));
+    list();
+  }
+  function cardBar(label, cls) { return '<div class="gt-cardbar"><button type="button" class="gt-back" data-close>&larr; All wet spots</button><span class="gt-badge ' + (cls || '') + '">' + label + '</span><button type="button" class="gt-x" data-close aria-label="Close">' + icon('g-x') + '</button></div>'; }
+  function select(code, fly) {
+    var s = byCode(code); if (!s) return;
+    if (S.tab !== 'map') tab('map');
     var prev = S.sel; S.sel = code;
-    if (prev && S.markers[prev]) S.markers[prev].setIcon(dot(S.spots.find(function (x) { return x.code === prev; })));
-    if (S.markers[code]) S.markers[code].setIcon(dot(s));
-    document.querySelectorAll('#spot-list li').forEach(function (li) { li.classList.toggle('sel', li.dataset.code === code); });
-    S.map.flyTo([s.lat, s.lon], 16.5, { duration: 0.8 });
-    var strength = s.score >= 75 ? 'a strong signal' : s.score >= 60 ? 'a medium signal' : 'a weak signal';
-    $('#spot-detail').innerHTML = '<h3>' + s.code + '</h3><p class="mw-src" style="margin-top:.2rem">' + s.zone + ' (sample zone) · score ' + fmt(s.score) + ' of 100, ' + strength + '</p>' +
-      '<div class="mw-chip" id="chip" role="img" aria-label="Close-up satellite view of ' + s.code + '"></div>' +
-      '<p class="mc-h" style="margin-top:.4rem">Why it was flagged</p><ul class="mw-why">' +
-      '<li><i></i><span><b>Wet in ' + s.passes + ' of ' + S.n + '</b> clear dry-season satellite passes in ' + S.run.current_year + '.</span></li>' +
-      '<li><i></i><span><b>Wetter than the ground right around it.</b></span></li>' +
-      '<li><i></i><span><b>Wetter than in ' + S.run.baseline_years[0] + ' to ' + S.run.baseline_years[S.run.baseline_years.length - 1] + '</b>, so it is likely new, not a garden that is always green.</span></li>' +
-      '<li><i></i><span>The wet patch is <b>about ' + fmt(s.area_m2) + ' m²</b>.</span></li></ul>' +
-      '<p class="mw-note"><a class="ml-link" target="_blank" rel="noopener" href="' + dirs(s) + '">Get directions to this spot</a></p>' +
-      '<details class="mw-tech"><summary>Technical readings</summary><dl><dt>Moisture above nearby ground</dt><dd>+' + fmt(s.contrast, 2) + ' NDMI</dd><dt>Change from earlier years</dt><dd>+' + fmt(s.change, 2) + ' NDMI</dd><dt>Greenness now, before</dt><dd>' + fmt(s.ndvi_now, 2) + ', ' + fmt(s.ndvi_base, 2) + ' NDVI</dd><dt>Location</dt><dd>' + s.lat.toFixed(5) + ', ' + s.lon.toFixed(5) + '</dd></dl></details>';
+    if (prev && S.dots[prev]) S.dots[prev].setStyle(dotStyle(byCode(prev)));
+    if (S.dots[code]) { S.dots[code].setStyle(dotStyle(s)); S.dots[code].bringToFront(); }
+    if (fly !== false) S.map.flyTo([s.lat, s.lon], Math.max(S.map.getZoom(), 16), { duration: 0.6 });
+    var v = visit(code), z = S.zoneBy[s.zone], inJobs = S.jobs.indexOf(code) >= 0;
+    var strength = s.score >= 75 ? 'strong' : s.score >= 60 ? 'medium' : 'weak';
+    var badge = v ? [OUT[v.o].t, v.o === 'leak' ? 'chk' : 'none'] : [s.tier === 1 ? 'Check first' : s.tier === 2 ? 'Check next' : 'Weaker signal', s.tier === 1 ? '' : 'none'];
+    var by = S.run.baseline_years;
+    openCard(cardBar(badge[0], badge[1]) +
+      '<h2>' + esc(name(s)) + '</h2><p class="gt-sub">Spot ' + s.code + ' · ' + s.zone + ' (sample zone) · number ' + s.crewRank + ' on the list</p>' +
+      '<div class="mw-cardgrid"><div class="mw-chip" id="chip" role="img" aria-label="Close-up satellite view, wet ground in blue"></div>' +
+      '<div class="mw-sig"><b>' + fmt(s.score) + '</b><span>of 100<br>' + strength + ' signal</span></div></div>' +
+      '<p class="gt-cap">Wet in <b>' + s.passes + ' of ' + S.n + '</b> dry-season passes, ' + S.run.current_year + '</p>' + passDots(s, true) +
+      '<div class="gt-icons mw-why">' +
+        '<span>' + icon('g-ring') + 'Wetter than <b>nearby ground</b></span>' +
+        '<span>' + icon('g-new') + (s.change > 0 ? 'Wetter than in <b>' + by[0] + '–' + String(by[by.length - 1]).slice(2) + '</b>' : 'Also wet in <b>past years</b>') + '</span>' +
+        '<span>' + icon('g-area') + '<b>' + fmt(s.area_m2) + ' m²</b> wet patch</span>' +
+      '</div>' +
+      '<div class="mw-zline"><span>' + s.zone + ' loses</span><span class="gt-gapbar"><i class="b" style="width:' + (100 - z.nrw.share * 100) + '%"></i><i class="u" style="width:' + (z.nrw.share * 100) + '%"></i></span><b>' + pct(z.nrw.share) + '</b></div>' +
+      (v ? '<ul class="gt-vhere"><li><span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span> ' + esc(new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })) + (v.note ? ' · ' + esc(v.note) : '') + (v.sample ? ' · sample' : '') + '</li></ul>' : '') +
+      '<div class="gt-acts3">' +
+        '<a class="gt-act main" target="_blank" rel="noopener" href="' + dirs(s) + '">' + icon('g-dir') + 'Directions</a>' +
+        (inJobs ? '<span class="gt-act done">' + icon('g-check') + 'On crew list</span>' : '<button type="button" class="gt-act" data-add="' + code + '">' + icon('g-plus') + 'Add to crew list</button>') +
+        '<button type="button" class="gt-act" data-record="' + code + '">' + icon('g-cam') + 'Record visit</button>' +
+      '</div><div data-vslot="' + code + '"></div>' +
+      '<details class="gt-more"><summary>Satellite readings</summary>' +
+        '<p><b>Moisture above nearby ground:</b> +' + fmt(s.contrast, 2) + ' NDMI</p><p><b>Change from earlier years:</b> ' + (s.change >= 0 ? '+' : '') + fmt(s.change, 2) + ' NDMI</p>' +
+        '<p><b>Greenness now, before:</b> ' + fmt(s.ndvi_now, 2) + ', ' + fmt(s.ndvi_base, 2) + ' NDVI</p><p><b>GPS:</b> ' + s.lat.toFixed(5) + ', ' + s.lon.toFixed(5) + '</p></details>');
     chip(s);
+    $$('#spot-list [data-spot]').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.spot === code); });
+  }
+  function zoneCard(zn) {
+    var z = S.zoneBy[zn]; if (!z) return;
+    if (S.tab !== 'map') tab('map');
+    if (S.sel && S.dots[S.sel]) { var p = S.sel; S.sel = null; S.dots[p].setStyle(dotStyle(byCode(p))); }
+    S.sel = null;
+    var lostR = z.nrw.volume * D.tariff;
+    openCard(cardBar('Supply zone', 'none') +
+      '<h2>' + z.name + '</h2><p class="gt-sub">Sample figures, 12 months</p>' +
+      '<div class="gt-loss"><b>' + pct(z.nrw.share) + '</b><span>of its water is lost</span></div>' + bar100(z) +
+      '<div class="gt-icons"><span>' + icon('g-rand') + '<b>' + rand(lostR) + '</b> a year not paid for</span><span>' + icon('g-drop') + '<b>' + z.spots.length + '</b> wet spots, ' + z.strong + ' to check first</span></div>' +
+      '<div class="gt-acts3 mw-acts2"><button type="button" class="gt-act main" data-zoomzone="' + z.name + '">' + icon('g-map') + 'Show its spots</button><button type="button" class="gt-act" data-goto="zones">' + icon('g-chart') + 'All zones</button></div>');
+  }
+  function bar100(z) {
+    var parts = [['billed', z.billed.volume, '#8ED8C2', 'Billed'], ['ok', z.unbilled.volume, '#4E9C88', 'Used, not billed'], ['paper', z.apparent.volume, '#A3ACB6', 'Meter and billing gaps'], ['leak', z.real.volume, '#e8603c', 'Leaks']];
+    return '<div class="mw-bar100" role="img" aria-label="' + parts.map(function (p) { return p[3] + ' ' + pct(p[1] / z.siv); }).join(', ') + '">' +
+      parts.map(function (p) { return '<i class="' + p[0] + '" style="flex:' + p[1] + ';background:' + p[2] + '"><span>' + fmt(p[1] / z.siv * 100) + '</span></i>'; }).join('') + '</div>';
   }
   function px(s) {
     var bb = S.run.bbox_lonlat, m = function (lat) { return Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); };
     return { x: (s.lon - bb[0]) / (bb[2] - bb[0]) * IMG.w, y: (m(bb[3]) - m(s.lat)) / (m(bb[3]) - m(bb[1])) * IMG.h };
   }
   function chip(s) {
-    var el = $('#chip'), w = el.clientWidth, h = el.clientHeight, z = 4, p = px(s);
+    var el = $('#chip'); if (!el) return;
+    var w = el.clientWidth || 160, h = el.clientHeight || 110, z = 4, p = px(s);
     el.style.backgroundImage = 'url(' + BASE + 'data/moisture.png), url(' + BASE + 'data/truecolour.jpg)';
     el.style.backgroundSize = (IMG.w * z) + 'px ' + (IMG.h * z) + 'px';
-    el.style.backgroundPosition = Array(2).fill((w / 2 - p.x * z) + 'px ' + (h / 2 - p.y * z) + 'px').join(',');
-    el.style.imageRendering = 'pixelated';
+    el.style.backgroundPosition = [0, 1].map(function () { return (w / 2 - p.x * z) + 'px ' + (h / 2 - p.y * z) + 'px'; }).join(',');
   }
+  $('#card').addEventListener('click', function (e) {
+    if (e.target.closest('[data-close]')) { closeCard(); return; }
+    var a = e.target.closest('[data-add]'); if (a) { addJob(a.dataset.add); select(a.dataset.add, false); return; }
+    var z = e.target.closest('[data-zoomzone]'); if (z) { var zo = S.zoneBy[z.dataset.zoomzone]; closeCard(); S.map.fitBounds(zo.rect, { padding: [10, 10] }); }
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('#card').hidden) closeCard(); });
 
-  /* ---------- step 3: crew list ---------- */
-  function crew() {
-    var top = S.crew.slice(0, 5), z = {};
-    top.forEach(function (s) { z[s.zone] = (z[s.zone] || 0) + 1; });
-    var mainZone = Object.keys(z).sort(function (a, b) { return z[b] - z[a]; })[0];
-    $('#crew-verdict').innerHTML = '<span class="ml-tag low">Today\u2019s list</span><h3>Start with ' + S.crew[0].code + ', then work down the list.</h3><p>' + (z[mainZone] === 5 ? 'All of the first 5 spots are' : z[mainZone] + ' of the first 5 spots are') + ' in ' + mainZone + ', the zone losing the most water.</p>';
-    var list = S.showAll ? S.crew : S.crew.slice(0, 10);
-    $('#crew-list').innerHTML = list.map(function (s) {
-      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + ' · wet in ' + s.passes + ' of ' + S.n + ' passes · about ' + fmt(s.area_m2) + ' m²</span></span>' +
-        '<span class="go"><button type="button" data-show="' + s.code + '">See on map</button><a target="_blank" rel="noopener" href="' + dirs(s) + '">Directions</a></span></li>';
+  /* ---------- recording a visit (card and crew list) ---------- */
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest('[data-record]'); if (!r) return;
+    var code = r.dataset.record, slot = $('[data-vslot="' + code + '"]', r.closest('.gt-card,.gt-job') || document);
+    if (!slot) return;
+    if (slot.innerHTML) { slot.innerHTML = ''; return; }
+    var v = D.visits[code] || {};
+    slot.innerHTML = '<form class="gt-vform" data-vform="' + code + '"><h3>What did the crew find?</h3><div class="gt-vopts">' +
+      Object.keys(OUT).map(function (k) { return '<label><input type="radio" name="o" value="' + k + '"' + (v.o === k ? ' checked' : '') + ' required>' + OUT[k].t + (OUT[k].sub ? '<small>&nbsp;(' + OUT[k].sub + ')</small>' : '') + '</label>'; }).join('') +
+      '</div><div class="pd-field"><label for="vn-' + code + '">Note (optional)</label><input class="pd-input" id="vn-' + code + '" name="note" maxlength="140" value="' + esc(v.note || '') + '" placeholder="Burst 50 mm main, reported for repair"></div>' +
+      '<div class="pd-btns"><button class="btn btn-primary" type="submit">Save</button>' + (D.visits[code] ? '<button class="btn btn-ghost" type="button" data-unvisit="' + code + '">Clear</button>' : '') + '</div>' +
+      '<small class="gt-hint">Saved in this browser for the demo.</small></form>';
+    slot.querySelector('input').focus({ preventScroll: true });
+    slot.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  });
+  document.addEventListener('submit', function (e) {
+    var f = e.target.closest('[data-vform]'); if (!f) return; e.preventDefault();
+    var code = f.dataset.vform, o = f.querySelector('input[name=o]:checked'); if (!o) return;
+    D.visits[code] = { o: o.value, note: f.querySelector('[name=note]').value.trim(), t: new Date().toISOString() }; save();
+    toast('Saved: ' + OUT[o.value].t + ' at ' + name(byCode(code)));
+    refresh(code);
+  });
+  document.addEventListener('click', function (e) { var u = e.target.closest('[data-unvisit]'); if (u) { delete D.visits[u.dataset.unvisit]; save(); refresh(u.dataset.unvisit); } });
+
+  /* ---------- crew list ---------- */
+  function addJob(code) { if (S.jobs.indexOf(code) < 0) { S.jobs.push(code); if (!S.crewMode) { D.jobs = S.jobs; save(); } toast(name(byCode(code)) + ' added to the crew list'); kpis(); } }
+  function crewList() {
+    var jobs = S.jobs.map(byCode).sort(function (a, b) { return a.crewRank - b.crewRank; }), done = jobs.filter(function (s) { return visit(s.code); }).length;
+    $('#job-count').textContent = jobs.length ? jobs.length + ' stops · ' + done + ' checked · strongest first' : 'No stops yet';
+    $('#job-list').innerHTML = jobs.length ? jobs.map(function (s, i) {
+      var v = visit(s.code);
+      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + (i + 1) + '</span><span><b>' + esc(name(s)) + '</b><small>Spot ' + s.code + ' · ' + s.zone + ' · ' + fmt(s.area_m2) + ' m² wet</small></span></div>' +
+        '<div class="gt-jobstat">' + (v ? '<span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span>' + (v.note ? ' ' + esc(v.note) : '') : '<span class="gt-vtag none">Not visited</span>') + '</div>' +
+        '<div class="gt-jobacts"><a class="pd-btn" target="_blank" rel="noopener" href="' + dirs(s) + '">' + icon('g-dir') + 'Directions</a><button class="pd-btn" type="button" data-show="' + s.code + '">' + icon('g-map') + 'Map</button><button class="pd-btn" type="button" data-record="' + s.code + '">' + icon('g-cam') + 'Record visit</button>' +
+        (S.crewMode ? '' : '<button class="pd-btn quiet" type="button" data-drop="' + s.code + '">Remove</button>') + '</div><div class="gt-vcell" data-vslot="' + s.code + '"></div></li>';
+    }).join('') : '<li class="gt-empty2">Add spots from the map, or add the next 5 below.</li>';
+    var sugg = S.order.filter(function (s) { return S.jobs.indexOf(s.code) < 0; }).slice(0, 5);
+    $('#sugg-wrap').hidden = S.crewMode || !sugg.length;
+    $('#sugg-list').innerHTML = sugg.map(function (s) {
+      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + s.crewRank + '</span><span><b>' + esc(name(s)) + '</b><small>' + s.zone + ' · signal ' + fmt(s.score) + '</small></span></div><div class="gt-jobacts"><button class="pd-btn" type="button" data-addjob="' + s.code + '">' + icon('g-plus') + 'Add</button><button class="pd-btn quiet" type="button" data-show="' + s.code + '">Map</button></div></li>';
     }).join('');
-    $('#crew-all').textContent = S.showAll ? 'Show the first 10 only' : 'Show all ' + S.crew.length + ' spots';
   }
-  $('#crew-all').onclick = function () { S.showAll = !S.showAll; crew(); };
-  $('#crew-list').onclick = function (e) { var b = e.target.closest('[data-show]'); if (b) { go(2, true); setTimeout(function () { select(b.dataset.show); }, 120); } };
-  $('#crew-csv').onclick = function () {
-    var m = marks(), rows = [['order', 'spot', 'zone (sample)', 'satellite score', 'latitude', 'longitude', 'wet patch m2', 'wet passes', 'what crew found', 'directions']]
-      .concat(S.crew.map(function (s) { return [s.crewRank, s.code, s.zone, s.score, s.lat, s.lon, s.area_m2, s.passes + ' of ' + S.n, MARKS[m[s.code] || ''], dirs(s)]; }));
-    var blob = new Blob([rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\n')], { type: 'text/csv' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'metsiwatch-crew-list.csv'; a.click();
+  document.addEventListener('click', function (e) {
+    var b;
+    if ((b = e.target.closest('[data-show]'))) { tab('map'); setTimeout(function () { select(b.dataset.show, true); }, 60); return; }
+    if ((b = e.target.closest('[data-addjob]'))) { addJob(b.dataset.addjob); crewList(); return; }
+    if ((b = e.target.closest('[data-drop]'))) { S.jobs.splice(S.jobs.indexOf(b.dataset.drop), 1); D.jobs = S.jobs; save(); kpis(); crewList(); }
+  });
+  $('#add-top').onclick = function () { S.order.filter(function (s) { return S.jobs.indexOf(s.code) < 0; }).slice(0, 5).forEach(function (s) { S.jobs.push(s.code); }); D.jobs = S.jobs; save(); kpis(); crewList(); };
+  $('#send-crew').onclick = function () {
+    var url = location.href.split('#')[0] + '#crew=' + S.jobs.join(',');
+    if (navigator.share && matchMedia('(max-width:1000px)').matches) { navigator.share({ title: 'MetsiWatch crew list', url: url }).catch(function () {}); return; }
+    (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('Crew link copied. Paste it into WhatsApp or email.'); }, function () { window.prompt('Copy this crew link', url); });
   };
+  $('#export-jobs').onclick = function () {
+    var rows = [['Order', 'Place', 'Spot', 'Zone (sample)', 'Signal (of 100)', 'Wet passes', 'Wet patch m2', 'Latitude', 'Longitude', 'Directions', 'Crew found', 'Note']]
+      .concat(S.jobs.map(byCode).sort(function (a, b) { return a.crewRank - b.crewRank; }).map(function (s, i) { var v = visit(s.code) || {}; return [i + 1, name(s), s.code, s.zone, s.score, s.passes + ' of ' + S.n, s.area_m2, s.lat, s.lon, dirs(s), v.o ? OUT[v.o].t : '', v.note || '']; }));
+    var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n')], { type: 'text/csv' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'metsiwatch-crew-list.csv'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('#print-jobs').onclick = function () { window.print(); };
 
-  /* ---------- step 4: record ---------- */
-  function record() {
-    var m = marks(), done = 0, found = 0;
-    Object.keys(m).forEach(function (k) { done++; if (m[k] === 'found') found++; });
-    $('#crew-sum').innerHTML = [[done, 'spots visited'], [found, 'leaks found'], [done - found, 'no leak or something else'], [done ? pct(found / done) : '–', 'of visits found a leak']]
-      .map(function (k) { return '<div><b>' + k[0] + '</b><span>' + k[1] + '</span></div>'; }).join('');
-    $('#record-list').innerHTML = S.crew.slice(0, S.showAll ? S.crew.length : 10).map(function (s) {
-      var v = m[s.code] || '';
-      return '<li><span class="n">' + s.crewRank + '</span><span><span class="nm">' + s.code + '</span><span class="mw-sub">' + s.zone + '</span></span><label><span class="mc-where">What the crew found at ' + s.code + '</span><select class="' + v + '" data-code="' + s.code + '">' +
-        Object.keys(MARKS).map(function (k) { return '<option value="' + k + '"' + (k === v ? ' selected' : '') + '>' + MARKS[k] + '</option>'; }).join('') + '</select></label></li>';
-    }).join('');
+  /* ---------- results ---------- */
+  var SAMPLE_OUT = ['leak', 'leak', 'other', 'leak', 'none', 'leak', 'shut', 'leak', 'other', 'leak', 'none', 'leak'];
+  function sampleVisits() {
+    if (S._sv) return S._sv;
+    var o = {}, d0 = Date.parse('2026-10-05T09:00:00Z');
+    S.order.slice(0, SAMPLE_OUT.length).forEach(function (s, i) { o[s.code] = { o: SAMPLE_OUT[i], t: new Date(d0 + i * 86400000 * 1.5).toISOString(), note: SAMPLE_OUT[i] === 'other' ? 'Garden tap left open' : '', sample: true }; });
+    return (S._sv = o);
   }
-  $('#record-list').onchange = function (e) { var el = e.target; if (el.dataset.code) { setMark(el.dataset.code, el.value); record(); } };
-  $('#crew-reset').onclick = function () { localStorage.removeItem(STORE); record(); };
+  function results() {
+    var all = {}; Object.keys(D.visits).forEach(function (k) { all[k] = D.visits[k]; });
+    if (S.sample) { var sv = sampleVisits(); Object.keys(sv).forEach(function (k) { if (!all[k]) all[k] = sv[k]; }); }
+    var codes = Object.keys(all).filter(byCode), n = codes.length, count = {};
+    Object.keys(OUT).forEach(function (k) { count[k] = 0; });
+    codes.forEach(function (c) { count[all[c].o]++; });
+    var kl = count.leak * D.leakKl * 30;
+    $('#saved-kl').textContent = fmt(kl) + ' kl';
+    $('#saved-r').textContent = count.leak ? 'About ' + rand(kl * D.tariff) + ' a month at R' + fmt(D.tariff, 2) + ' per kl, once the ' + count.leak + ' leak' + (count.leak === 1 ? ' is' : 's are') + ' repaired' : 'Grows with each leak found';
+    $('#visit-sub').textContent = n ? n + ' spots visited' + (S.sample ? ', including sample results' : '') : 'No visits recorded yet. Record one from the map or the crew list.';
+    $('#outcome-bar').innerHTML = n ? Object.keys(OUT).map(function (k) { return count[k] ? '<i style="flex:' + count[k] + ';background:' + OUT[k].c + '" title="' + OUT[k].t + ' ' + count[k] + '"></i>' : ''; }).join('') : '';
+    $('#outcome-key').innerHTML = Object.keys(OUT).map(function (k) { return '<li><i style="background:' + OUT[k].c + '"></i>' + OUT[k].t + ' <b>' + count[k] + '</b></li>'; }).join('');
+    var tried = n - count.shut;
+    $('#hit').innerHTML = tried ? '<b>' + pct(count.leak / tried) + '</b> of spots checked had a leak' : '';
+    $('#visit-list').innerHTML = codes.sort(function (a, b) { return all[b].t < all[a].t ? -1 : 1; }).map(function (c) {
+      var v = all[c], s = byCode(c);
+      return '<li><div class="gt-vmain"><span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span>' + (v.sample ? '<span class="pd-tag">sample</span>' : '') +
+        '<b>' + esc(name(s)) + '</b><small>' + s.zone + ' · ' + new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) + '</small>' + (v.note ? '<p>' + esc(v.note) + '</p>' : '') + '</div>' +
+        '<div class="gt-vacts"><button class="pd-btn quiet" type="button" data-show="' + c + '">See on map</button></div></li>';
+    }).join('');
+    $('#toggle-sample').textContent = S.sample ? 'Hide sample results' : 'Show sample results';
+    $('#leak-kl').value = D.leakKl; $('#leak-kl-o').textContent = D.leakKl;
+  }
+  $('#toggle-sample').onclick = function () { S.sample = !S.sample; refresh(); };
+  $('#leak-kl').oninput = function () { D.leakKl = +this.value; save(); results(); };
 
-  /* ---------- sources ---------- */
+  /* ---------- water lost by zone ---------- */
+  var FIX = {
+    unmetered: ['g-meter', 'homes with no meter, on a flat rate', 'Meter team: fit meters'],
+    stuck: ['g-meter', 'meters stuck on zero for 3+ months', 'Meter readers: replace'],
+    estimates: ['g-bill', 'accounts on estimates for 3+ months', 'Meter readers: read them'],
+    unbilled: ['g-bill', 'accounts using water, not billed', 'Revenue: fix the account'],
+    litres: ['g-bill', 'reading about 1,000 times too high', 'Billing: correct the bill'],
+    'bulk-gap': ['g-meter', 'bulk meter reading missing', 'Bulk meters: repair'],
+    'bulk-estimated': ['g-meter', 'bulk meter readings estimated', 'Bulk meters: read or repair']
+  };
+  function zones() {
+    var zs = S.zones.slice().sort(function (a, b) { return b.nrw.share - a.nrw.share; });
+    $('#zone-cards').innerHTML = zs.map(function (z, i) {
+      return '<article class="mw-zone' + (i === 0 ? ' top' : '') + '"><div class="mw-zhead"><h3>' + z.name + '</h3>' + (i === 0 ? '<span class="gt-badge">Most lost</span>' : '') + '</div>' +
+        '<div class="mw-zbig"><b>' + pct(z.nrw.share) + '</b><span>lost</span></div>' + bar100(z) +
+        '<div class="mw-znums"><span>' + icon('g-rand') + '<b>' + rand(z.nrw.volume * D.tariff) + '</b> a year</span><span>' + icon('g-drop') + '<b>' + z.spots.length + '</b> wet spots</span></div>' +
+        '<button class="pd-btn" type="button" data-zonemap="' + z.name + '">' + icon('g-map') + 'Show on map</button></article>';
+    }).join('');
+    $('#zone-key').innerHTML = [['#8ED8C2', 'Billed'], ['#4E9C88', 'Used, not billed'], ['#A3ACB6', 'Meter and billing gaps'], ['#e8603c', 'Leaks']].map(function (k) { return '<span><i style="background:' + k[0] + '"></i>' + k[1] + '</span>'; }).join('');
+    $('#fixes').innerHTML = S.bal.findings.filter(function (f) { return FIX[f.kind]; }).map(function (f) {
+      var x = FIX[f.kind];
+      return '<li>' + icon(x[0]) + '<span><b>' + fmt(f.count) + '</b> ' + x[1] + '<small>' + x[2] + (f.rand ? ' · about ' + rand(f.rand) + ' a year' : '') + '</small></span></li>';
+    }).join('');
+    $('#set-tariff').value = D.tariff;
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest('[data-zonemap]'); if (b) { tab('map'); var zo = S.zoneBy[b.dataset.zonemap]; setTimeout(function () { S.map.fitBounds(zo.rect, { padding: [10, 10] }); zoneCard(zo.name); }, 80); } });
+  $('#set-tariff').onchange = function () { var v = +this.value; if (v > 0) { D.tariff = v; save(); kpis(); zones(); } };
+
+  /* ---------- area panel, toast, refresh ---------- */
+  $('#area-btn').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#area-panel').hidden = !o; };
+  var tt; function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('on'); }, 2600); }
+  function refresh(code) {
+    kpis(); if (S.map) { paint(); list(); }
+    if (S.tab === 'crew') crewList();
+    if (S.tab === 'results') results();
+    if (S.tab === 'zones') zones();
+    if (code && S.sel === code) select(code, false);
+  }
   function facts() {
     var r = S.run;
-    $('#run-facts').innerHTML = [
-      ['Area', r.area], ['Satellite', 'Copernicus Sentinel-2, tile ' + (r.tile || '35KQP') + ', 10 m pixels'], ['Passes used, ' + r.current_year, r.current_scenes.join(', ')],
-      ['Compared with', r.baseline_scene_count + ' passes, June to September ' + r.baseline_years.join(', ')], ['Spots found', S.spots.length + (r.excluded ? ' (another ' + r.excluded.too_large + ' set aside as too large, ' + r.excluded.green_jump + ' as sudden greening)' : '')],
-      ['Water figures', 'Sample data from Root 7 test files'], ['Spots served from', S.source], ['Screen run on', String(r.generated).slice(0, 10)]
-    ].map(function (f) { return '<dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd>'; }).join('');
+    $('#run-line').textContent = S.n + ' clear Sentinel-2 passes from ' + r.current_scenes[0] + ' to ' + r.current_scenes[S.n - 1] + ', compared with ' + r.baseline_scene_count + ' passes from the same months of ' + r.baseline_years.join(', ') + '. Served from the ' + S.source + '.';
+    $('#run-year').textContent = r.current_year;
   }
 
   load().then(function () {
-    zones(); facts();
-    var h = /#step-(\d)/.exec(location.hash); go(h ? Math.min(4, Math.max(1, +h[1])) : 1, false);
+    facts(); kpis();
+    if (S.crewMode) {
+      document.body.classList.add('gt-crewmode', 'mw-crewmode');
+      $('#crew-banner').hidden = false; tab('crew', true);
+    } else {
+      var h = (location.hash || '').replace('#', ''), t = ['map', 'crew', 'results', 'zones'].indexOf(h) >= 0 ? h : 'map';
+      tab(t, true);
+    }
+    loadStreets();
   }).catch(function (e) {
-    $('#s1').insertAdjacentHTML('afterbegin', '<p class="mc-private"><i></i><span><b>The demo data could not load.</b> Please refresh the page. (' + esc(e.message) + ')</span></p>');
+    $('#kpis').insertAdjacentHTML('beforebegin', '<p class="gt-note">The demo data could not load. Please refresh the page. (' + esc(e.message) + ')</p>');
   });
 })();

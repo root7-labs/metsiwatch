@@ -1,20 +1,24 @@
 # MetsiWatch · Root 7
 
-Demo of MetsiWatch, Root 7's water loss screening tool for South African municipalities.
-It joins a water balance from billing data with free satellite images, in four steps:
+Demo of MetsiWatch, Root 7's water loss tool for South African municipalities.
+It finds ground that stays wet in the dry season in free satellite images, sends leak crews there,
+and counts the water saved.
 
-1. Where is the town losing water? (water balance per zone)
-2. Where is the ground wet when it should be dry? (Sentinel-2 dry-season moisture screen)
-3. Where should crews go first? (ranked crew list, with directions and a spreadsheet download)
-4. What did crews find? (field results, saved in the browser for the demo)
+Who it is for, and what each gets:
 
-The page uses the Root 7 website's own styles and layout (assets/site.css, brand-type.css, lookup.css,
-steps.css from the MedClaimHub tool, site.js and scene.js), so it looks like the other Root 7 tools.
+- **Water loss manager:** a map of wet spots, ranked by signal and by how much water each zone loses, and a crew list to send out.
+- **Leak crew:** a link with today's stops, directions to each, and one tap to record what they found.
+- **Finance and management:** how much water each zone loses, what that costs a year, and what crews found.
+
+The layout (css/family.css) is shared with GridTrace, Root 7's electricity tool, and the page uses the
+Root 7 website's own styles (assets/), so the tools look like one family.
 
 What is real: the satellite screen of Seshego and western Polokwane (8 clear passes, June to September 2026,
-compared with 24 passes from 2023 to 2025). What is sample: the water balance and the four supply zones.
-No spot has been checked in the field.
+compared with 24 passes from 2023 to 2025). What is sample: the supply zones, the zone water figures and the
+sample crew results. No spot has been checked in the field. Crew records stay in the browser in the demo.
 
-Contains modified Copernicus Sentinel data 2023 to 2026.
+The earlier step-by-step version is kept on the v2-steps branch.
+
+Contains modified Copernicus Sentinel data 2023 to 2026. Streets: © OpenStreetMap contributors (ODbL).
 
 © 2026 Root 7 (Pty) Ltd. All rights reserved.

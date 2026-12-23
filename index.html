@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MetsiWatch: find water leaks before they cost you | Root 7</title>
+<title>MetsiWatch: find water leaks from space | Root 7</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="description" content="MetsiWatch by Root 7 shows which parts of a town lose the most water, and uses free satellite images to point leak crews to wet ground in the dry season.">
+<meta name="description" content="MetsiWatch by Root 7 finds ground that stays wet in the dry season, sends leak crews there, and counts the water saved. Built for South African municipal water teams.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,8 +15,10 @@
 <link rel="stylesheet" href="assets/site.css">
 <link rel="stylesheet" href="assets/brand-type.css">
 <link rel="stylesheet" href="assets/lookup.css">
+<link rel="stylesheet" href="assets/products.css">
 <link rel="stylesheet" href="assets/steps.css">
-<link rel="stylesheet" href="css/metsiwatch.css">
+<link rel="stylesheet" href="css/family.css?v=1">
+<link rel="stylesheet" href="css/metsiwatch.css?v=3">
 <script src="assets/site.js" defer></script>
 <script src="assets/scene.js" defer></script>
 </head>
@@ -69,105 +71,184 @@
 </nav>
 
 <main id="main">
-<section class="ml-main" aria-labelledby="page-title" data-scene="cam:3.4,-2.2,8.5; look:0,-3,0; fov:56; roll:4; warm:.1; roots:1; strata:.6; ground:1; shift:.32; alpha:.12">
-  <div class="wrap">
-  <div class="ml-col mw-col">
-    <p class="label"><a href="https://root7.co.za/products.html">In development</a><span aria-hidden="true">/</span>MetsiWatch<span class="mc-beta">DEMO</span></p>
-    <h1 id="page-title">Find water leaks before they cost you.</h1>
-    <p class="lede">MetsiWatch shows which parts of a town lose the most water. Then it uses free satellite images to point leak crews to ground that stays wet in the dry season.</p>
-    <p class="mc-private"><i aria-hidden="true"></i><span><b>This is a demo for Seshego, Polokwane.</b> The satellite images are real (June to September 2026). The water figures and zones are sample data. No spot has been checked on the ground yet.</span></p>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="g-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.6v13l5.5-2.1 6 2.1 5.5-2.1v-13L15 6.6l-6-2.1zM9 4.5v13M15 6.6v13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="g-list" viewBox="0 0 24 24"><path d="M8 3.5h8v2.5H8zM6 5h-.8A1.7 1.7 0 0 0 3.5 6.7v12.6A1.7 1.7 0 0 0 5.2 21h13.6a1.7 1.7 0 0 0 1.7-1.7V6.7A1.7 1.7 0 0 0 18.8 5H18M7.5 11l1.4 1.4 2.6-2.6M13.5 11.3h3.5M7.5 16.2l1.4 1.4 2.6-2.6M13.5 16.5h3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-6M12 20V8M17 20v-9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="g-drop" viewBox="0 0 24 24"><path d="M12 3.5s-6 6.6-6 11a6 6 0 0 0 12 0c0-4.4-6-11-6-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="g-sat" viewBox="0 0 24 24"><path d="M6.5 10.5 10.5 6.5l3 3-4 4zM10.5 9.5 14.5 13.5M13.5 9.5l3-3 3 3-3 3zM4.5 12.5l3 3M6 14l-2 2M14 15.5a3.5 3.5 0 0 0 4.5 4.5M14 18.5a1.5 1.5 0 0 0 1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-rand" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 16.5v-9h3a2.5 2.5 0 0 1 0 5h-3M12.3 12.5l2.7 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m8 12.3 2.7 2.7L16.2 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-wrench" viewBox="0 0 24 24"><path d="M14.5 4.2a4.5 4.5 0 0 0-5.3 5.9l-5.4 5.4a1.9 1.9 0 0 0 2.7 2.7l5.4-5.4a4.5 4.5 0 0 0 5.9-5.3l-2.7 2.7-2.4-.5-.5-2.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="g-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="g-dir" viewBox="0 0 24 24"><path d="M12 3 21 12 12 21 3 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 14v-2.5h5M12.5 9.5l2 2-2 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="g-cam" viewBox="0 0 24 24"><path d="M4 8.5h3.2L9 6h6l1.8 2.5H20V19H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="g-share" viewBox="0 0 24 24"><path d="M12 14V3.5M8 7.5l4-4 4 4M5 12v7.5h14V12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="g-area" viewBox="0 0 24 24"><path d="M4 4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M4 9V4M20 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="g-new" viewBox="0 0 24 24"><path d="M4 18h16M7 18v-4M12 18v-7M17 18V6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="m14.5 7 2.5-2.5L19.5 7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="g-ring" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2.5"/></symbol>
+  <symbol id="g-meter" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 7.5h8v4H8zM9 16h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="g-bill" viewBox="0 0 24 24"><path d="M6 3.5h12v17l-2-1.3-2 1.3-2-1.3-2 1.3-2-1.3-2 1.3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 8.5h6M9 12h6M9 15.5h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
 
-    <ol class="mc-steps mw-steps" id="steps" aria-label="Steps"></ol>
-    <p class="mc-where" id="where" aria-live="polite"></p>
-
-    <!-- STEP 1 -->
-    <section class="mc-step" id="s1" aria-labelledby="h1">
-      <h2 id="h1" tabindex="-1">Where is the town losing water?</h2>
-      <p class="mc-lead">Each zone gets a share of the water the town buys. This shows how much of it never reaches a paying customer.</p>
-      <div class="ml-card mc-verdict" id="zone-verdict"></div>
-      <p class="mc-h">Every zone, worst first <span class="mw-pill sample">Sample data</span></p>
-      <div class="mw-zones" id="zone-list"></div>
-      <details class="mc-fold mw-fold"><summary><h3>See the full water balance for a zone</h3><span>The standard IWA breakdown, line by line</span></summary>
-        <div class="ml-chips" id="zone-pick" role="group" aria-label="Choose a zone"></div>
-        <div id="bal-bar" class="mw-balbar"></div>
-        <div class="ml-scroll"><table class="ml-table" id="bal-lines"></table></div>
-        <p class="mc-h">Billing and meter problems found</p>
-        <div class="ml-scroll"><table class="ml-table" id="bal-find"></table></div>
-      </details>
-      <details class="mc-fold mw-fold"><summary><h3>What these words mean</h3><span>Non-revenue water, real and paper losses</span></summary>
-        <dl class="mw-words">
-          <dt>Water lost (non-revenue water)</dt><dd>Water the town pays for or treats, but never bills. It is lost through leaks, or used without being paid for.</dd>
-          <dt>Real losses</dt><dd>Water that physically leaks out of pipes, joints and reservoirs. Leak crews can find and fix these.</dd>
-          <dt>Paper losses</dt><dd>Water that reaches people but is not billed correctly: broken meters, estimated readings and illegal connections. Billing staff fix these.</dd>
-          <dt>Grade</dt><dd>How sure the figure is: measured (from a meter), calculated, estimated or assumed.</dd>
-        </dl>
-      </details>
-      <div class="mc-nav mc-nav-end"><button type="button" class="btn btn-primary" data-go="2">Next: where is the ground wet?</button></div>
-    </section>
-
-    <!-- STEP 2 -->
-    <section class="mc-step" id="s2" aria-labelledby="h2" hidden>
-      <h2 id="h2" tabindex="-1">Where is the ground wet when it should be dry?</h2>
-      <p class="mc-lead">In the dry season, ground that stays wetter than the ground around it can mean a leaking pipe underneath. Tap a spot on the map or in the list to see why it was flagged.</p>
-      <div class="mw-tools">
-        <label class="mw-check"><input type="checkbox" id="t-moist" checked> Show wet ground</label>
-        <label class="mw-check"><input type="checkbox" id="t-zones" checked> Show zone lines</label>
-        <label class="mw-range">Show spots with a score of at least <b id="t-min-o">70</b><input type="range" id="t-min" min="50" max="90" step="5" value="70"></label>
+<section class="gt-app" aria-labelledby="page-title" data-scene="cam:3.4,-2.2,8.5; look:0,-3,0; fov:56; roll:4; warm:.1; roots:1; strata:.6; ground:1; shift:.32; alpha:.12">
+  <div class="gt-wrap">
+    <div class="gt-top">
+      <div class="gt-titles">
+        <p class="label"><a href="https://root7.co.za/products.html">In development</a><span aria-hidden="true">/</span>MetsiWatch<span class="mc-beta">DEMO</span></p>
+        <h1 id="page-title">Find water leaks from space. Send crews. Count the water saved.</h1>
       </div>
-      <div class="mw-mapwrap"><div id="map" role="region" aria-label="Satellite map of Seshego with wet spots"></div>
-        <div class="mw-legend"><span><i class="d"></i>Wet spot</span><span><i class="d hi"></i>Strong signal (75+)</span><span><i class="z"></i>Sample zone</span></div></div>
-      <div class="mw-split">
-        <div><p class="mc-h">Wet spots, strongest first</p><ol class="mw-spots" id="spot-list"></ol></div>
-        <div id="spot-detail" class="mw-detail"><p class="mw-empty">Choose a spot to see why it was flagged.</p></div>
+      <div class="mw-area">
+        <button type="button" class="mw-areabtn" id="area-btn" aria-expanded="false" aria-controls="area-panel">
+          <svg aria-hidden="true"><use href="#g-pin"/></svg>
+          <span><b id="area-name">Seshego and western Polokwane</b><small id="area-when">Screened by satellite, June to September 2026</small></span>
+          <i aria-hidden="true">Change</i>
+        </button>
+        <div class="mw-areapanel" id="area-panel" hidden>
+          <p><b>One town is screened in this demo.</b> Root 7 screens a town on request, from free Copernicus Sentinel-2 images.</p>
+          <ul class="mw-takes">
+            <li><svg aria-hidden="true"><use href="#g-area"/></svg><span>Town boundary or supply zones</span></li>
+            <li><svg aria-hidden="true"><use href="#g-sat"/></svg><span>One dry season of passes</span></li>
+            <li><svg aria-hidden="true"><use href="#g-bill"/></svg><span>Bulk meter and billing totals, for the money view</span></li>
+          </ul>
+          <a class="btn btn-primary" href="mailto:hello@root7.co.za?subject=Screen%20our%20town%20with%20MetsiWatch">Ask Root 7 to screen your town</a>
+        </div>
       </div>
-      <p class="mw-src" id="map-src"></p>
-      <div class="mc-nav"><button type="button" class="btn btn-ghost" data-go="1">Back</button><button type="button" class="btn btn-primary" data-go="3">Next: where should crews go?</button></div>
+    </div>
+
+    <div class="gt-crewbar" id="crew-banner" hidden>
+      <svg aria-hidden="true"><use href="#g-list"/></svg>
+      <span><b>Crew view.</b> These are your stops. Tap <b>Record visit</b> at each one.</span>
+    </div>
+
+    <ul class="gt-kpis" id="kpis" aria-label="Summary"></ul>
+
+    <nav class="gt-tabs" id="tabs" aria-label="MetsiWatch sections">
+      <button type="button" data-tab="map" aria-current="page"><svg aria-hidden="true"><use href="#g-map"/></svg><span>Wet spots</span></button>
+      <button type="button" data-tab="crew"><svg aria-hidden="true"><use href="#g-list"/></svg><span>Crew list</span><i id="tab-crew-n"></i></button>
+      <button type="button" data-tab="results"><svg aria-hidden="true"><use href="#g-check"/></svg><span>Results</span></button>
+      <button type="button" data-tab="zones"><svg aria-hidden="true"><use href="#g-chart"/></svg><span>Water lost</span></button>
+    </nav>
+
+    <!-- WET SPOTS -->
+    <section class="gt-pane" id="t-map" aria-label="Wet spots">
+      <div class="gt-stage">
+        <div class="gt-map">
+          <div id="map" role="region" aria-label="Map of wet spots"></div>
+          <p class="gt-mapmsg" id="map-msg" role="status" hidden></p>
+          <div class="gt-tools" role="toolbar" aria-label="Map view">
+            <div class="gt-legend mw-legend" id="legend" aria-label="Colour key" hidden>
+              <span><i class="d1"></i>Check first</span>
+              <span><i class="d2"></i>Check next</span>
+              <span><i class="d3"></i>Weaker signal</span>
+              <span><i class="d4"></i>Crew visited</span>
+              <span><i class="wg"></i>Wet ground</span>
+              <span><i class="zl"></i>Supply zone (sample)</span>
+            </div>
+            <div class="gt-toolrow">
+              <button class="pd-btn gt-tool on" id="t-wet" type="button" aria-pressed="true">Wet ground</button>
+              <button class="pd-btn gt-tool on" id="t-zones" type="button" aria-pressed="true">Zones</button>
+              <button class="pd-btn gt-tool" id="t-key" type="button" aria-expanded="false" aria-controls="legend">Key</button>
+            </div>
+          </div>
+        </div>
+        <aside class="gt-side" id="side" aria-label="Wet spot details">
+          <div class="gt-listhead">
+            <div><h2 id="list-title">Wet spots on screen</h2><p id="list-sub"></p></div>
+            <span class="gt-pill real">Real satellite</span>
+          </div>
+          <p class="gt-listcap">Check first at the top</p>
+          <ol class="gt-hot" id="spot-list"></ol>
+          <div class="gt-card" id="card" aria-live="polite" tabindex="-1" hidden></div>
+        </aside>
+      </div>
     </section>
 
-    <!-- STEP 3 -->
-    <section class="mc-step" id="s3" aria-labelledby="h3" hidden>
-      <h2 id="h3" tabindex="-1">Where should crews go first?</h2>
-      <p class="mc-lead">Spots are ranked by how strong the satellite signal is and how much water their zone loses. Start at the top.</p>
-      <div class="ml-card mc-verdict" id="crew-verdict"></div>
-      <ol class="mw-crew" id="crew-list"></ol>
-      <p class="mw-more"><button type="button" class="ml-link" id="crew-all">Show all spots</button></p>
-      <div class="mw-actions"><button type="button" class="btn btn-ghost" id="crew-csv">Download the crew list (spreadsheet)</button></div>
-      <div class="mc-nav"><button type="button" class="btn btn-ghost" data-go="2">Back</button><button type="button" class="btn btn-primary" data-go="4">Next: record what crews find</button></div>
+    <!-- CREW LIST -->
+    <section class="gt-pane" id="t-crew" aria-label="Crew list" hidden>
+      <div class="gt-panehead">
+        <div><h2>Crew list</h2><p class="pd-sub" id="job-count"></p></div>
+        <div class="pd-btns">
+          <button class="btn btn-primary gt-ibtn" type="button" id="send-crew"><svg aria-hidden="true"><use href="#g-share"/></svg>Send to crews</button>
+          <button class="pd-btn" type="button" id="export-jobs">Spreadsheet</button>
+          <button class="pd-btn quiet" type="button" id="print-jobs">Print</button>
+        </div>
+      </div>
+      <ol class="gt-jobs" id="job-list"></ol>
+      <div id="sugg-wrap">
+        <div class="gt-panehead gt-subhead"><p class="mc-h">Next strongest spots</p><button class="pd-btn" type="button" id="add-top">Add the next 5</button></div>
+        <ol class="gt-jobs gt-sugg" id="sugg-list"></ol>
+      </div>
     </section>
 
-    <!-- STEP 4 -->
-    <section class="mc-step" id="s4" aria-labelledby="h4" hidden>
-      <h2 id="h4" tabindex="-1">What did crews find?</h2>
-      <p class="mc-lead">After each visit, choose what the crew found. Over time this shows how often the satellite is right, and makes the next list better.</p>
-      <div class="mw-kpis" id="crew-sum"></div>
-      <ol class="mw-record" id="record-list"></ol>
-      <p class="mw-note">Your answers are saved in this browser only, for the demo. <button type="button" class="ml-link" id="crew-reset">Clear my answers</button></p>
-      <div class="mc-nav"><button type="button" class="btn btn-ghost" data-go="3">Back</button><button type="button" class="btn btn-primary" data-go="1">Start again</button></div>
+    <!-- RESULTS -->
+    <section class="gt-pane" id="t-results" aria-label="Results" hidden>
+      <div class="gt-panehead">
+        <div><h2>What crews found</h2><p class="pd-sub" id="visit-sub"></p></div>
+        <div class="pd-btns"><button class="pd-btn quiet" type="button" id="toggle-sample">Show sample results</button></div>
+      </div>
+      <div class="gt-resgrid">
+        <div class="gt-bigcard">
+          <span class="gt-bigicon"><svg aria-hidden="true"><use href="#g-drop"/></svg></span>
+          <b id="saved-kl">0 kl</b><span>water saved a month, estimated</span>
+          <small id="saved-r"></small>
+        </div>
+        <div class="gt-outcomes">
+          <p class="gt-cap2">Visits by outcome</p>
+          <div class="gt-stack" id="outcome-bar" role="img" aria-label="Visits by outcome"></div>
+          <ul class="gt-okey" id="outcome-key"></ul>
+          <p class="mw-hit" id="hit"></p>
+        </div>
+      </div>
+      <ul class="gt-visits" id="visit-list"></ul>
+      <div class="gt-proj">
+        <p class="mc-h">How the estimate works</p>
+        <div class="gt-slider"><label for="leak-kl">A leak found loses about <b id="leak-kl-o">5</b> kilolitres a day</label><input type="range" id="leak-kl" min="1" max="30" step="1" value="5"></div>
+        <p class="gt-small">Set this from your own repair records. Each repaired leak counts once.</p>
+      </div>
     </section>
 
-    <details class="mc-fold mw-fold mw-after"><summary><h3>How MetsiWatch works</h3><span>From billing records to a crew list in three steps</span></summary>
-      <ol class="mc-next">
-        <li><b>Water balance.</b> The town's bulk meter readings and billing records show how much water each zone loses, and whether it is lost to leaks or to billing problems.</li>
-        <li><b>Satellite check.</b> Free Copernicus Sentinel-2 images arrive every five days. In the dry season, a patch of ground that stays wetter than its surroundings, and wetter than in past years, may sit over a leak.</li>
-        <li><b>Crew list.</b> Spots are ranked by signal strength and zone losses. Crews record what they find, and that record tests and improves the next list.</li>
+    <!-- WATER LOST -->
+    <section class="gt-pane" id="t-zones" aria-label="Water lost by zone" hidden>
+      <div class="gt-panehead">
+        <div><h2>Where the water goes</h2><p class="pd-sub">Every 100 litres sent into each zone, 12 months</p></div>
+        <span class="gt-pill">Sample figures</span>
+      </div>
+      <div class="mw-zones" id="zone-cards"></div>
+      <div class="gt-okey mw-zkey" id="zone-key"></div>
+      <p class="mc-h gt-gap2">Billing and meter problems</p>
+      <ul class="mw-fixes" id="fixes"></ul>
+      <p class="mc-h gt-gap2">Value of water</p>
+      <div class="pd-controls gt-sets">
+        <div class="pd-field"><label for="set-tariff">Rand per kilolitre</label><input class="pd-input" type="number" id="set-tariff" min="1" max="200" step="0.01"></div>
+        <small class="gt-hint gt-sethint">Starts at R23.55, Polokwane's 2026/27 domestic tariff for 6 to 15 kl a month.</small>
+      </div>
+    </section>
+
+    <details class="mc-fold gt-fold gt-about"><summary><h3>How MetsiWatch works</h3><span>Method, limits and sources</span></summary>
+      <ol class="gt-how">
+        <li><svg aria-hidden="true"><use href="#g-sat"/></svg><b>Watch the ground</b><span>Free satellite passes every five days, dry season only</span></li>
+        <li><svg aria-hidden="true"><use href="#g-drop"/></svg><b>Flag wet spots</b><span>Wetter than the ground around them, and wetter than past years</span></li>
+        <li><svg aria-hidden="true"><use href="#g-wrench"/></svg><b>Check and record</b><span>Crews visit, record what they find, and the list improves</span></li>
       </ol>
-    </details>
-    <details class="mc-fold mw-fold"><summary><h3>What MetsiWatch cannot tell you</h3><span>Read before you send a crew</span></summary>
-      <ul class="mc-findings mw-limits">
-        <li><i aria-hidden="true"></i><span>A wet spot is a place to look, not a confirmed leak. Gardens, ponds, sewage and drainage can look the same from space.</span></li>
-        <li><i aria-hidden="true"></i><span>Leaks deep underground, or that drain away quickly, may not show at the surface.</span></li>
-        <li><i aria-hidden="true"></i><span>Each satellite pixel covers 10 m by 10 m, so very small leaks can be missed.</span></li>
-        <li><i aria-hidden="true"></i><span>The method has not yet been reviewed by a water-loss engineer, and no spot here has been visited.</span></li>
+      <ul class="mc-findings gt-limits">
+        <li><b>A wet spot is a place to check, not a confirmed leak.</b> Gardens, drains, sewage and car washes can also show up.</li>
+        <li><b>Satellite spots are real.</b> <span id="run-line"></span></li>
+        <li><b>Zones, water figures and sample results are made up</b> for the demo. A municipality's own zones and bulk meter readings replace them.</li>
+        <li><b>Crew records stay in this browser</b> in the demo. A crew link carries the stops, not the records.</li>
+        <li>Satellite images: contains modified Copernicus Sentinel data <span id="run-year">2026</span>, processed by Root 7.</li>
+        <li>Streets and map: © OpenStreetMap contributors (ODbL).</li>
+        <li>Starting tariff: Polokwane Local Municipality, Final Tariffs 2026/2027, Schedule 4 Part I, domestic water, R23.55 per kl for 6 to 15 kl.</li>
+        <li>Questions or a wrong figure? <a href="mailto:hello@root7.co.za">hello@root7.co.za</a></li>
       </ul>
     </details>
-    <details class="mc-fold mw-fold"><summary><h3>Where the data comes from</h3><span>Sources, dates and licences</span></summary>
-      <dl class="mw-words" id="run-facts"></dl>
-      <p class="mw-note">Contains modified Copernicus Sentinel data 2023 to 2026, free to use with credit. Sample water figures are Root 7 test data; a municipality's own billing and bulk meter files replace them.</p>
-    </details>
-  </div>
   </div>
 </section>
+<div class="gt-toast" id="toast" role="status"></div>
 </main>
+
 
 <footer class="site-footer">
   <div class="wrap foot">
@@ -197,6 +278,6 @@
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin></script>
-<script src="js/app.js"></script>
+<script src="js/app.js?v=3"></script>
 </body>
 </html>
