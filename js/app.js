@@ -364,7 +364,7 @@
     $('#job-count').textContent = jobs.length ? jobs.length + ' stops · ' + done + ' checked · strongest first' : 'No stops yet';
     $('#job-list').innerHTML = jobs.length ? jobs.map(function (s, i) {
       var v = visit(s.code);
-      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + (i + 1) + '</span><span><b>' + esc(name(s)) + '</b><small>Spot ' + s.code + ' · ' + s.zone + ' · ' + fmt(s.area_m2) + ' m² wet</small></span></div>' +
+      return '<li class="gt-job"><div class="gt-jobtop"><span class="gt-n">' + (i + 1) + '</span><span><b>' + esc(name(s)) + '</b><small>Spot ' + s.code + ' · ' + zl(s) + ' · ' + fmt(s.area_m2) + ' m² wet</small></span></div>' +
         '<div class="gt-jobstat">' + (v ? '<span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span>' + (v.note ? ' ' + esc(v.note) : '') : '<span class="gt-vtag none">Not visited</span>') + '</div>' +
         '<div class="gt-jobacts"><a class="pd-btn" target="_blank" rel="noopener" href="' + dirs(s) + '">' + icon('g-dir') + 'Directions</a><button class="pd-btn" type="button" data-show="' + s.code + '">' + icon('g-map') + 'Map</button><button class="pd-btn" type="button" data-record="' + s.code + '">' + icon('g-cam') + 'Record visit</button>' +
         (S.crewMode ? '' : '<button class="pd-btn quiet" type="button" data-drop="' + s.code + '">Remove</button>') + '</div><div class="gt-vcell" data-vslot="' + s.code + '"></div></li>';
