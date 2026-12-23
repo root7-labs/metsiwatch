@@ -6,18 +6,20 @@
   var SUPABASE_URL = 'https://qevclchmziypuxbswxwi.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_78HeBUuWAA19xjHtM3dHpQ_DUpXjdWB';   // publishable key: read-only, row level security on
   var BASE = (document.currentScript && document.currentScript.dataset.base) || '';
-  var AREA = 'SES';
+  var AREA = (/[?&]area=([A-Z0-9]{2,8})/.exec(location.search) || [])[1] || 'SES';
+  var DEMO = AREA === 'SES';   // only Seshego has the sample supply zones and water balance
+  var DATA = DEMO ? BASE + 'data/' : BASE + 'data/areas/' + AREA + '/';
   var IMG = { w: 1392, h: 1020 };
   // Sample supply zones for the demo. A municipality's own zone boundaries replace these.
   var SPLIT = { lon: 29.40, lat: -23.855 };
-  var ZONE_OF = function (s) { return (s.lat >= SPLIT.lat ? (s.lon < SPLIT.lon ? 'Zone A' : 'Zone B') : (s.lon < SPLIT.lon ? 'Zone C' : 'Zone D')); };
+  var ZONE_OF = function (s) { if (!DEMO) return null; return (s.lat >= SPLIT.lat ? (s.lon < SPLIT.lon ? 'Zone A' : 'Zone B') : (s.lon < SPLIT.lon ? 'Zone C' : 'Zone D')); };
   var OUT = {
     leak: { t: 'Leak found', c: '#7C3AED' },
     none: { t: 'No leak', c: '#3f6f5f' },
     other: { t: 'Something else', c: '#F2B45A', sub: 'garden, drain, sewer' },
     shut: { t: 'Could not get in', c: '#5b6670' }
   };
-  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v3';
+  var TARIFF = 23.55, STORE = DEMO ? 'metsiwatch-v3' : 'metsiwatch-v3-' + AREA, STREETS = DEMO ? 'metsiwatch-streets-v3' : 'metsiwatch-streets-v3-' + AREA;
 
   var S = { run: null, spots: [], bal: null, source: '', map: null, layers: {}, dots: {}, sel: null, tab: 'map', crewMode: false, sample: false, streets: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -46,21 +48,23 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
   }
   function load() {
-    var local = fetch(BASE + 'data/hotspots.json').then(function (r) { return r.json(); });
-    var bal = fetch(BASE + 'data/balance-sample.json').then(function (r) { return r.json(); });
-    var live = Promise.all([sb('ls_areas?code=eq.' + AREA), sb('ls_spots?area_code=eq.' + AREA + '&order=rank.asc')])
+    var local = fetch(DATA + 'hotspots.json').then(function (r) { if (!r.ok) throw new Error('This area is not on the list'); return r.json(); });
+    var bal = DEMO ? fetch(BASE + 'data/balance-sample.json').then(function (r) { return r.json(); }) : Promise.resolve(null);
+    var img = new Promise(function (ok) { var i = new Image(); i.onload = function () { IMG = { w: i.naturalWidth, h: i.naturalHeight }; ok(); }; i.onerror = ok; i.src = DATA + 'truecolour.jpg'; });
+    var areas = fetch(BASE + 'data/areas/index.json').then(function (r) { return r.json(); }).then(function (a) { S.areas = a; areaList(); }).catch(function () { S.areas = []; });
+    var live = !DEMO ? Promise.reject(new Error('static')) : Promise.all([sb('ls_areas?code=eq.' + AREA), sb('ls_spots?area_code=eq.' + AREA + '&order=rank.asc')])
       .then(function (r) {
-        if (!r[0].length || !r[1].length) throw new Error('empty');
+        if (!r[0].length || (DEMO && !r[1].length)) throw new Error('empty');
         var a = r[0][0];
-        return { source: 'Root 7 database (live)', run: { area: a.name, bbox_lonlat: a.bbox_lonlat, current_scenes: a.current_scenes, baseline_scene_count: a.baseline_scene_count, current_year: a.current_year, baseline_years: a.baseline_years, generated: a.generated_at, excluded: a.excluded, tile: a.tile },
+        return { source: 'Root 7 database (live)', run: { area: a.name, bbox_lonlat: a.bbox_lonlat, current_scenes: a.current_scenes, baseline_scene_count: a.baseline_scene_count, current_year: a.current_year, baseline_years: a.baseline_years, generated: a.generated_at, excluded: a.excluded, tile: a.tile, season: a.season, reliability: a.reliability, note: a.note },
           spots: r[1].map(function (s) { return { code: s.code, rank: s.rank, score: +s.score, lat: s.lat, lon: s.lon, area_m2: s.area_m2, contrast: +s.moisture_contrast, change: +s.moisture_change, persistence: +s.persistence, ndvi_now: +s.ndvi_now, ndvi_base: +s.ndvi_baseline, confidence: s.confidence || null, flags: s.flags || [] }; }) };
       });
-    return Promise.all([live.catch(function () { return local.then(function (d) { return { source: 'copy saved with this page', run: d.run, spots: d.spots }; }); }), bal])
+    return Promise.all([live.catch(function () { return local.then(function (d) { return { source: DEMO ? 'copy saved with this page' : 'Root 7 screening of ' + d.run.area, run: d.run, spots: d.spots }; }); }), bal, img, areas])
       .then(function (r) { S.run = r[0].run; S.spots = r[0].spots; S.source = r[0].source; S.bal = r[1]; prep(); });
   }
   function prep() {
     var maxReal = 0;
-    S.zones = Object.keys(S.bal.zones).sort().map(function (z) {
+    S.zones = !S.bal ? [] : Object.keys(S.bal.zones).sort().map(function (z) {
       var b = S.bal.zones[z], o = { name: z, b: b, siv: line(b, 'siv').volume, nrw: line(b, 'nrw'), real: line(b, 'real'), apparent: line(b, 'apparent'), billed: line(b, 'billedAuth'), unbilled: line(b, 'unbilledAuth') };
       maxReal = Math.max(maxReal, o.real.share); return o;
     });
@@ -68,7 +72,7 @@
     S.n = S.run.current_scenes.length; S.by = {};
     S.spots.forEach(function (s) {
       s.zone = ZONE_OF(s); s.passes = Math.round(s.persistence * S.n);
-      s.priority = s.score * (0.5 + 0.5 * S.zoneBy[s.zone].real.share / maxReal);
+      s.priority = s.zone ? s.score * (0.5 + 0.5 * S.zoneBy[s.zone].real.share / maxReal) : s.score;
       S.by[s.code] = s;
     });
     S.order = S.spots.slice().sort(function (a, b) { return b.priority - a.priority; });
@@ -136,11 +140,11 @@
 
   /* ---------- headline numbers ---------- */
   function kpis() {
-    var all = S.bal.all, lostR = line(all, 'nrw').volume * D.tariff, done = 0, leaks = 0;
+    var lostR = S.bal ? line(S.bal.all, 'nrw').volume * D.tariff : 0, done = 0, leaks = 0;
     S.jobs.forEach(function (c) { if (visit(c)) done++; });
     S.spots.forEach(function (s) { var v = visit(s.code); if (v && v.o === 'leak') leaks++; });
     var tiles = [
-      ['hot', 'g-rand', rand(lostR), 'water not paid for a year (sample)', 'zones'],
+      S.bal ? ['hot', 'g-rand', rand(lostR), 'water not paid for a year (sample)', 'zones'] : ['hot', 'g-rand', 'Add', 'billing totals to see water lost', 'zones'],
       ['', 'g-drop', fmt(S.spots.length), 'wet spots found by satellite', 'map'],
       ['ok', 'g-list', done + ' of ' + S.jobs.length, 'crew stops checked', 'crew'],
       ['ok', 'g-wrench', fmt(leaks), 'leaks found', 'results']
@@ -171,13 +175,20 @@
     if (S.map) return;
     var bb = S.run.bbox_lonlat, bounds = L.latLngBounds([bb[1], bb[0]], [bb[3], bb[2]]);
     S.bounds = bounds;
+    if (!S.areas) S.areas = [];
     S.map = L.map('map', { zoomSnap: 0.25, minZoom: 6, maxZoom: 18, scrollWheelZoom: true, zoomControl: true });
     S.map.attributionControl.setPrefix(false);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(S.map);
-    S.layers.photo = L.imageOverlay(BASE + 'data/truecolour.jpg', bounds, { attribution: 'Contains modified Copernicus Sentinel data ' + S.run.current_year }).addTo(S.map);
-    S.layers.wet = L.imageOverlay(BASE + 'data/moisture.png', bounds, { opacity: 0.95 }).addTo(S.map);
+    S.layers.photo = L.imageOverlay(DATA + 'truecolour.jpg', bounds, { attribution: 'Contains modified Copernicus Sentinel data ' + S.run.current_year }).addTo(S.map);
+    S.layers.wet = L.imageOverlay(DATA + 'moisture.png', bounds, { opacity: 0.95 }).addTo(S.map);
     L.rectangle(bounds, { color: '#8ED8C2', weight: 2, dashArray: '8 6', fill: false, interactive: false }).addTo(S.map);
-    S.layers.zones = L.layerGroup().addTo(S.map);
+    (S.areas || []).forEach(function (a) {
+      if (a.code === AREA || !a.bbox_lonlat) return; var b = a.bbox_lonlat;
+      L.rectangle([[b[1], b[0]], [b[3], b[2]]], { color: '#8ED8C2', weight: 1.2, dashArray: '3 5', fillColor: '#8ED8C2', fillOpacity: 0.06 })
+        .bindTooltip(esc(a.name) + ' · open', { sticky: true }).on('click', function (e) { L.DomEvent.stopPropagation(e); goArea(a.code); }).addTo(S.map);
+    });
+    S.layers.zones = L.layerGroup();
+    if (DEMO) S.layers.zones.addTo(S.map); else { var tz = $('#tool-zones'); if (tz) tz.hidden = true; }
     var maxNrw = Math.max.apply(null, S.zones.map(function (z) { return z.nrw.share; }));
     [['Zone A', [SPLIT.lat, bb[0]], [bb[3], SPLIT.lon]], ['Zone B', [SPLIT.lat, SPLIT.lon], [bb[3], bb[2]]], ['Zone C', [bb[1], bb[0]], [SPLIT.lat, SPLIT.lon]], ['Zone D', [bb[1], SPLIT.lon], [SPLIT.lat, bb[2]]]].forEach(function (z) {
       var zo = S.zoneBy[z[0]], hot = zo.nrw.share / maxNrw;
@@ -191,7 +202,8 @@
       m.bindTooltip(name(s), { direction: 'top', offset: [0, -6] });
       S.dots[s.code] = m; S.layers.spots.addLayer(m);
     });
-    S.map.fitBounds(bounds, { padding: [10, 10] });
+    var at = /[?&]at=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
+    if (at) S.map.setView([+at[1], +at[2]], 15); else S.map.fitBounds(bounds, { padding: [10, 10] });
     S.map.on('moveend', list);
     S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
     $('#tool-wet').onclick = function () { toggle(this, 'wet'); };
@@ -261,7 +273,7 @@
     var badge = v ? [OUT[v.o].t, v.o === 'leak' ? 'chk' : 'none'] : [s.tier === 1 ? 'Check first' : s.tier === 2 ? 'Check next' : 'Weaker signal', s.tier === 1 ? '' : 'none'];
     var by = S.run.baseline_years;
     openCard(cardBar(badge[0], badge[1]) +
-      '<h2>' + esc(name(s)) + '</h2><p class="gt-sub">Spot ' + s.code + ' · ' + s.zone + ' (sample zone) · number ' + s.crewRank + ' on the list</p>' +
+      '<h2>' + esc(name(s)) + '</h2><p class="gt-sub">Spot ' + s.code + (s.zone ? ' · ' + s.zone + ' (sample zone)' : '') + ' · number ' + s.crewRank + ' on the list</p>' +
       '<div class="mw-cardgrid"><div class="mw-chip" id="chip" role="img" aria-label="Close-up satellite view, wet ground in blue"></div>' +
       '<div class="mw-sig"><b>' + fmt(s.score) + '</b><span>of 100<br>' + strength + ' signal</span></div></div>' +
       '<p class="gt-cap">Wet in <b>' + s.passes + ' of ' + S.n + '</b> dry-season passes, ' + S.run.current_year + '</p>' + passDots(s, true) +
@@ -309,7 +321,7 @@
   function chip(s) {
     var el = $('#chip'); if (!el) return;
     var w = el.clientWidth || 160, h = el.clientHeight || 110, z = 4, p = px(s);
-    el.style.backgroundImage = 'url(' + BASE + 'data/moisture.png), url(' + BASE + 'data/truecolour.jpg)';
+    el.style.backgroundImage = 'url(' + DATA + 'moisture.png), url(' + DATA + 'truecolour.jpg)';
     el.style.backgroundSize = (IMG.w * z) + 'px ' + (IMG.h * z) + 'px';
     el.style.backgroundPosition = [0, 1].map(function () { return (w / 2 - p.x * z) + 'px ' + (h / 2 - p.y * z) + 'px'; }).join(',');
   }
@@ -375,10 +387,10 @@
     (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { toast('Crew link copied. Paste it into WhatsApp or email.'); }, function () { window.prompt('Copy this crew link', url); });
   };
   $('#export-jobs').onclick = function () {
-    var rows = [['Order', 'Place', 'Spot', 'Zone (sample)', 'Signal (of 100)', 'Wet passes', 'Wet patch m2', 'Latitude', 'Longitude', 'Directions', 'Crew found', 'Note']]
-      .concat(S.jobs.map(byCode).sort(function (a, b) { return a.crewRank - b.crewRank; }).map(function (s, i) { var v = visit(s.code) || {}; return [i + 1, name(s), s.code, s.zone, s.score, s.passes + ' of ' + S.n, s.area_m2, s.lat, s.lon, dirs(s), v.o ? OUT[v.o].t : '', v.note || '']; }));
+    var rows = [['Order', 'Place', 'Spot', DEMO ? 'Zone (sample)' : 'Area', 'Signal (of 100)', 'Wet passes', 'Wet patch m2', 'Latitude', 'Longitude', 'Directions', 'Crew found', 'Note']]
+      .concat(S.jobs.map(byCode).sort(function (a, b) { return a.crewRank - b.crewRank; }).map(function (s, i) { var v = visit(s.code) || {}; return [i + 1, name(s), s.code, s.zone || S.run.area, s.score, s.passes + ' of ' + S.n, s.area_m2, s.lat, s.lon, dirs(s), v.o ? OUT[v.o].t : '', v.note || '']; }));
     var blob = new Blob(['\ufeff' + rows.map(function (r) { return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(','); }).join('\r\n')], { type: 'text/csv' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'metsiwatch-crew-list.csv'; document.body.appendChild(a); a.click(); a.remove();
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'metsiwatch-crew-list-' + AREA.toLowerCase() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   };
   $('#print-jobs').onclick = function () { window.print(); };
 
@@ -414,6 +426,7 @@
     $('#leak-kl').value = D.leakKl; $('#leak-kl-o').textContent = D.leakKl;
   }
   $('#toggle-sample').onclick = function () { S.sample = !S.sample; refresh(); };
+  if (!DEMO) $('#toggle-sample').hidden = true;
   $('#leak-kl').oninput = function () { D.leakKl = +this.value; save(); results(); };
 
   /* ---------- water lost by zone ---------- */
@@ -427,6 +440,12 @@
     'bulk-estimated': ['g-meter', 'bulk meter readings estimated', 'Bulk meters: read or repair']
   };
   function zones() {
+    var empty = $('#zones-empty');
+    if (!S.bal) {
+      if (!empty) $('#zone-cards').insertAdjacentHTML('beforebegin', '<div class="gt-note mw-empty" id="zones-empty">' + icon('g-bill') + '<p><b>See where the water goes in ' + esc(S.run.area) + '.</b> Add the bulk meter readings and billing totals for each supply zone, and MetsiWatch works out how much water each zone loses and what it costs. Root 7 sets this up with your water and revenue teams.</p></div>');
+      $$('#t-zones .gt-panehead .gt-pill, #zone-cards, #zone-key, #fixes, #t-zones .gt-sets, #t-zones .mc-h').forEach(function (el) { el.hidden = true; });
+      return;
+    }
     var zs = S.zones.slice().sort(function (a, b) { return b.nrw.share - a.nrw.share; });
     $('#zone-cards').innerHTML = zs.map(function (z, i) {
       return '<article class="mw-zone' + (i === 0 ? ' top' : '') + '"><div class="mw-zhead"><h3>' + z.name + '</h3>' + (i === 0 ? '<span class="gt-badge">Most lost</span>' : '') + '</div>' +
@@ -445,7 +464,62 @@
   $('#set-tariff').onchange = function () { var v = +this.value; if (v > 0) { D.tariff = v; save(); kpis(); zones(); } };
 
   /* ---------- area panel, toast, refresh ---------- */
-  $('#area-btn').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#area-panel').hidden = !o; };
+  $('#area-btn').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#area-panel').hidden = !o; if (o) setTimeout(function () { $('#q').focus(); }, 30); };
+  function goArea(code, at) { location.href = location.pathname + '?area=' + code + (at ? '&at=' + at[0].toFixed(5) + ',' + at[1].toFixed(5) : ''); }
+  function areaList() {
+    var a = (S.areas || []).slice();
+    $('#area-count').textContent = a.length ? '(' + a.length + ')' : '';
+    $('#area-list').innerHTML = a.map(function (x) {
+      return '<li><button type="button" data-area="' + esc(x.code) + '"' + (x.code === AREA ? ' aria-current="true"' : '') + '>' + esc(x.name) + (x.reliability === 'low' ? '<small>less reliable</small>' : '') + '</button></li>';
+    }).join('');
+  }
+  $('#area-list').addEventListener('click', function (e) { var b = e.target.closest('[data-area]'); if (b && b.dataset.area !== AREA) goArea(b.dataset.area); });
+  function rpc(fn, body) {
+    return fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j && j.message || r.status); return j; }); });
+  }
+  var KIND = { city: 'City', town: 'Town', village: 'Village', suburb: 'Suburb', neighbourhood: 'Neighbourhood', quarter: 'Area', hamlet: 'Settlement', locality: 'Place', township: 'Township' };
+  var sq = 0, st;
+  $('#q').addEventListener('input', function () { var v = this.value.trim(); clearTimeout(st); if (v.length < 2) { $('#q-results').hidden = true; return; } st = setTimeout(function () { searchPlaces(v); }, 220); });
+  $('#search').addEventListener('submit', function (e) { e.preventDefault(); var v = $('#q').value.trim(); if (v.length >= 2) searchPlaces(v); });
+  $('#q').addEventListener('keydown', function (e) {
+    var opts = $$('li[role="option"]', $('#q-results')); if (!opts.length || $('#q-results').hidden) return;
+    var cur = -1; opts.forEach(function (o, i) { if (o.getAttribute('aria-selected') === 'true') cur = i; });
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var n = (cur + (e.key === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length; opts.forEach(function (o, i) { o.setAttribute('aria-selected', String(i === n)); }); }
+    else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); opts[cur].click(); }
+    else if (e.key === 'Escape') $('#q-results').hidden = true;
+  });
+  function searchPlaces(v) {
+    var seq = ++sq, list = $('#q-results');
+    list.hidden = false; list.innerHTML = '<li class="ml-none">Searching…</li>'; $('#q').setAttribute('aria-expanded', 'true');
+    rpc('gt_search_places', { q: v, n: 8 }).then(function (d) {
+      if (seq !== sq) return;
+      var items = (d || []).map(function (p) { return { name: p.name, sub: [KIND[p.kind] || p.kind, p.parent].filter(Boolean).join(' · '), lat: +p.lat, lon: +p.lon }; });
+      list.innerHTML = items.length ? items.map(function (it, i) { return '<li role="option" data-i="' + i + '" tabindex="-1">' + esc(it.name) + '<span>' + esc(it.sub) + '</span></li>'; }).join('') : '<li class="ml-none">No town or suburb by that name. Try a nearby town.</li>';
+      $$('li[data-i]', list).forEach(function (li) { li.addEventListener('click', function () { var it = items[+li.dataset.i]; list.hidden = true; $('#q').setAttribute('aria-expanded', 'false'); $('#q').value = it.name; place(it); }); });
+    }).catch(function () { if (seq === sq) list.innerHTML = '<li class="ml-none">Search is not working right now. Please try again.</li>'; });
+  }
+  function place(it) {
+    var box = $('#area-result');
+    box.innerHTML = '<p class="pd-msg">Looking for ' + esc(it.name) + '…</p>';
+    Promise.resolve((S.areas || []).filter(function (a) { var b = a.bbox_lonlat; return it.lon >= b[0] && it.lon <= b[2] && it.lat >= b[1] && it.lat <= b[3]; })).then(function (a) {
+      if (a && a.length) {
+        if (a[0].code === AREA) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 15); return; }
+        goArea(a[0].code, [it.lat, it.lon]); return;
+      }
+      box.innerHTML = '<div class="mw-ask">' + icon('g-sat') + '<div><b>' + esc(it.name) + ' is not screened yet.</b><p>Root 7 screens new places from satellite passes once a day. Ask for it and it joins the list.</p>' +
+        '<button type="button" class="btn btn-primary" id="ask-screen">Ask for ' + esc(it.name) + ' to be screened</button></div></div>';
+      $('#ask-screen').onclick = function () {
+        var b = this; b.disabled = true; b.textContent = 'Sending…';
+        rpc('ls_request_area', { p_place: it.name, p_lat: it.lat, p_lon: it.lon }).then(function (r) {
+          var q = r && r[0] || {}, n = q.queue_position;
+          b.outerHTML = '<p class="mw-asked">' + icon('g-check') + '<span><b>Asked.</b> ' + (q.status === 'screening' ? 'It is being screened now.' : n > 1 ? 'It is number ' + n + ' on the list.' : 'It is next on the list.') + ' Search for it again tomorrow.</span></p>';
+        }).catch(function (e) { b.disabled = false; b.textContent = 'Try again'; toast(String(e.message || 'That did not send. Please try again.')); });
+      };
+    }).catch(function () { box.innerHTML = '<p class="pd-msg">That did not work. Please try again.</p>'; });
+  }
+  document.addEventListener('click', function (e) { if (!e.target.closest('.mw-search')) $('#q-results').hidden = true; });
+
   var tt; function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('on'); }, 2600); }
   function refresh(code) {
     kpis(); if (S.map) { paint(); list(); }
@@ -458,6 +532,11 @@
     var r = S.run;
     $('#run-line').textContent = S.n + ' clear Sentinel-2 passes from ' + r.current_scenes[0] + ' to ' + r.current_scenes[S.n - 1] + ', compared with ' + r.baseline_scene_count + ' passes from the same months of ' + r.baseline_years.join(', ') + '. Served from the ' + S.source + '.';
     $('#run-year').textContent = r.current_year;
+    $('#area-name').textContent = r.area;
+    var winter = r.season === 'winter-rain';
+    $('#area-when').textContent = 'Screened by satellite, ' + (winter ? 'December to March ' + r.current_year : 'June to September ' + r.current_year);
+    document.title = 'MetsiWatch · ' + r.area;
+    if (r.note) $('#kpis').insertAdjacentHTML('beforebegin', '<p class="gt-note mw-areanote' + (r.reliability === 'low' ? ' low' : '') + '">' + icon('g-drop') + esc(r.note) + '</p>');
   }
 
   load().then(function () {
