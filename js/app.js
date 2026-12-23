@@ -137,7 +137,8 @@
   /* ---------- headline numbers ---------- */
   function kpis() {
     var all = S.bal.all, lostR = line(all, 'nrw').volume * D.tariff, done = 0, leaks = 0;
-    S.jobs.forEach(function (c) { var v = visit(c); if (v) { done++; if (v.o === 'leak') leaks++; } });
+    S.jobs.forEach(function (c) { if (visit(c)) done++; });
+    S.spots.forEach(function (s) { var v = visit(s.code); if (v && v.o === 'leak') leaks++; });
     var tiles = [
       ['hot', 'g-rand', rand(lostR), 'water not paid for a year (sample)', 'zones'],
       ['', 'g-drop', fmt(S.spots.length), 'wet spots found by satellite', 'map'],
