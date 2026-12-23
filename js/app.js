@@ -7,6 +7,9 @@
   var SUPABASE_KEY = 'sb_publishable_78HeBUuWAA19xjHtM3dHpQ_DUpXjdWB';   // publishable key: read-only, row level security on
   var BASE = (document.currentScript && document.currentScript.dataset.base) || '';
   var AREA = (/[?&]area=([A-Z0-9]{2,8})/.exec(location.search) || [])[1] || 'SES';
+  var QP = new URLSearchParams(location.search);
+  var PLACE = (QP.get('p') || '').slice(0, 80);   // the town or suburb someone picked in search
+  var NONE = !QP.get('area') && QP.get('place') && /^-?[0-9.]+,-?[0-9.]+$/.test(QP.get('at') || '') ? { name: QP.get('place').slice(0, 80), lat: +QP.get('at').split(',')[0], lon: +QP.get('at').split(',')[1] } : null;
   var DEMO = AREA === 'SES';   // only Seshego has the sample supply zones and water balance
   var DATA = DEMO ? BASE + 'data/' : BASE + 'data/areas/' + AREA + '/';
   var IMG = { w: 1392, h: 1020 };
@@ -204,7 +207,7 @@
       S.dots[s.code] = m; S.layers.spots.addLayer(m);
     });
     var at = /[?&]at=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
-    if (at) S.map.setView([+at[1], +at[2]], 15); else S.map.fitBounds(bounds, { padding: [10, 10] });
+    if (at && !NONE) { S.map.setView([+at[1], +at[2]], 15); if (PLACE) pin([+at[1], +at[2]], PLACE); } else if (NONE) S.map.setView([NONE.lat, NONE.lon], 14); else S.map.fitBounds(bounds, { padding: [10, 10] });
     S.map.on('moveend', list);
     S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
     $('#tool-wet').onclick = function () { toggle(this, 'wet'); };
@@ -225,6 +228,7 @@
   }
   function list() {
     if (!S.map) return;
+    if (S.none) return noneList();
     var vb = S.map.getBounds(), inView = S.order.filter(function (s) { return vb.contains([s.lat, s.lon]); });
     var msg = $('#map-msg');
     if (!vb.intersects(S.bounds)) { msg.textContent = 'Outside the screened area. Root 7 screens a town on request.'; msg.className = 'gt-mapmsg bad'; msg.hidden = false; }
@@ -468,14 +472,17 @@
 
   /* ---------- area panel, toast, refresh ---------- */
   $('#area-btn').onclick = function () { var o = this.getAttribute('aria-expanded') !== 'true'; this.setAttribute('aria-expanded', o); $('#area-panel').hidden = !o; if (o) setTimeout(function () { $('#q').focus(); }, 30); };
-  function goArea(code, at) { location.href = location.pathname + '?area=' + code + (at ? '&at=' + at[0].toFixed(5) + ',' + at[1].toFixed(5) : ''); }
-  function areaList() {
-    var a = (S.areas || []).slice();
-    $('#area-count').textContent = a.length ? '(' + a.length + ')' : '';
+  function goArea(code, at, nm) { location.href = location.pathname + '?area=' + code + (at ? '&at=' + at[0].toFixed(5) + ',' + at[1].toFixed(5) : '') + (nm ? '&p=' + encodeURIComponent(nm) : ''); }
+  function areaList(filter) {
+    var f = (filter || '').toLowerCase(), a = (S.areas || []).filter(function (x) { return !f || x.name.toLowerCase().indexOf(f) >= 0; });
+    $('#area-more').hidden = !!f || (S.areas || []).length <= 12; $('#area-list').classList.toggle('open', !!f || S.areaOpen || (S.areas || []).length <= 12);
+    $('#area-count').textContent = f ? '(' + a.length + ' of ' + (S.areas || []).length + ')' : a.length ? '(' + a.length + ')' : '';
+    $('#area-more').textContent = S.areaOpen ? 'Show fewer' : 'Show all ' + a.length + ' screened places';
     $('#area-list').innerHTML = a.map(function (x) {
       return '<li><button type="button" data-area="' + esc(x.code) + '"' + (x.code === AREA ? ' aria-current="true"' : '') + '>' + esc(x.name) + (x.reliability === 'low' ? '<small>less reliable</small>' : '') + '</button></li>';
-    }).join('');
+    }).join('') || '<li class="mw-noarea">No screened place matches. Pick a result above to see it on the map.</li>';
   }
+  $('#area-more').onclick = function () { S.areaOpen = !S.areaOpen; areaList($('#q').value.trim()); };
   $('#area-list').addEventListener('click', function (e) { var b = e.target.closest('[data-area]'); if (b && b.dataset.area !== AREA) goArea(b.dataset.area); });
   function rpc(fn, body) {
     return fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -483,7 +490,7 @@
   }
   var KIND = { city: 'City', town: 'Town', village: 'Village', suburb: 'Suburb', neighbourhood: 'Neighbourhood', quarter: 'Area', hamlet: 'Settlement', locality: 'Place', township: 'Township' };
   var sq = 0, st;
-  $('#q').addEventListener('input', function () { var v = this.value.trim(); clearTimeout(st); if (v.length < 2) { $('#q-results').hidden = true; return; } st = setTimeout(function () { searchPlaces(v); }, 220); });
+  $('#q').addEventListener('input', function () { var v = this.value.trim(); clearTimeout(st); areaList(v.length >= 2 ? v : ''); if (v.length < 2) { $('#q-results').hidden = true; return; } st = setTimeout(function () { searchPlaces(v); }, 220); });
   $('#search').addEventListener('submit', function (e) { e.preventDefault(); var v = $('#q').value.trim(); if (v.length >= 2) searchPlaces(v); });
   $('#q').addEventListener('keydown', function (e) {
     var opts = $$('li[role="option"]', $('#q-results')); if (!opts.length || $('#q-results').hidden) return;
@@ -507,8 +514,10 @@
     box.innerHTML = '<p class="pd-msg">Looking for ' + esc(it.name) + '…</p>';
     Promise.resolve((S.areas || []).filter(function (a) { var b = a.bbox_lonlat; return it.lon >= b[0] && it.lon <= b[2] && it.lat >= b[1] && it.lat <= b[3]; })).then(function (a) {
       if (a && a.length) {
-        if (a[0].code === AREA) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 15); return; }
-        goArea(a[0].code, [it.lat, it.lon]); return;
+        if (a[0].code === AREA && !S.none) { box.innerHTML = ''; $('#area-btn').click(); tab('map'); S.map.setView([it.lat, it.lon], 15); pin([it.lat, it.lon], it.name); PLACE = it.name; history.replaceState(null, '', location.pathname + '?area=' + AREA + '&at=' + it.lat.toFixed(5) + ',' + it.lon.toFixed(5) + '&p=' + encodeURIComponent(it.name)); facts(true); return; }
+        goArea(a[0].code, [it.lat, it.lon], it.name); return;
+      }
+      if (true) { box.innerHTML = ''; $('#area-btn').setAttribute('aria-expanded', 'false'); $('#area-panel').hidden = true; noScreen(it); return;
       }
       box.innerHTML = '<div class="mw-ask">' + icon('g-sat') + '<div><b>' + esc(it.name) + ' is not screened yet.</b><p>Root 7 screens places in the order they are asked for, from the same satellite passes. Ask for it and it joins the list.</p>' +
         '<button type="button" class="btn btn-primary" id="ask-screen">Ask for ' + esc(it.name) + ' to be screened</button></div></div>';
@@ -523,6 +532,52 @@
   }
   document.addEventListener('click', function (e) { if (!e.target.closest('.mw-search')) $('#q-results').hidden = true; });
 
+
+  /* ---------- a picked town or suburb: its pin, and the not-screened view ---------- */
+  function pin(ll, nm) {
+    if (S.pin) S.map.removeLayer(S.pin);
+    S.pin = L.marker(ll, { keyboard: false, icon: L.divIcon({ className: 'mw-pin', html: '<span>' + esc(nm) + '</span>', iconSize: null, iconAnchor: [0, 0] }) }).addTo(S.map);
+  }
+  var KM = function (a, b) { var dy = (a.lat - b.lat) * 111, dx = (a.lon - b.lon) * 111 * Math.cos(a.lat * Math.PI / 180); return Math.sqrt(dx * dx + dy * dy); };
+  function nearest(it) {
+    var best = null;
+    (S.areas || []).forEach(function (a) { var b = a.bbox_lonlat, c = { lat: (b[1] + b[3]) / 2, lon: (b[0] + b[2]) / 2 }, d = KM(it, c); if (!best || d < best.d) best = { a: a, d: d }; });
+    return best;
+  }
+  function noScreen(it) {
+    S.none = it; S.sel = null; closeCard();
+    history.replaceState(null, '', location.pathname + '?place=' + encodeURIComponent(it.name) + '&at=' + it.lat.toFixed(5) + ',' + it.lon.toFixed(5));
+    document.body.classList.add('mw-none');
+    $('#area-name').textContent = it.name;
+    $('#area-when').textContent = 'Not screened yet';
+    document.title = 'MetsiWatch · ' + it.name + ' (not screened yet)';
+    tab('map');
+    var DX = 0.035, DY = 0.025;
+    if (S.noneBox) S.map.removeLayer(S.noneBox);
+    S.noneBox = L.rectangle([[it.lat - DY, it.lon - DX], [it.lat + DY, it.lon + DX]], { color: '#F2B45A', weight: 2, dashArray: '8 6', fillColor: '#F2B45A', fillOpacity: 0.07, interactive: false }).addTo(S.map);
+    pin([it.lat, it.lon], it.name);
+    S.map.setView([it.lat, it.lon], 14);
+    noneList();
+  }
+  function noneList() {
+    var it = S.none, n = nearest(it), msg = $('#map-msg');
+    msg.textContent = it.name + ' is not screened yet, so no wet spots are shown here.'; msg.className = 'gt-mapmsg bad'; msg.hidden = false;
+    $('#list-title').textContent = 'Not screened yet';
+    $('#list-sub').textContent = it.name;
+    $('#spot-list').innerHTML = '<li class="mw-nonecard"><div class="mw-ask">' + icon('g-sat') + '<div><b>' + esc(it.name) + ' has not been screened yet.</b>' +
+      '<p>The map shows where it is, but no satellite check has been run here, so it does not mean there are no leaks. Ask for it and Root 7 screens it from the same satellite passes, usually within a day or two.</p>' +
+      '<button type="button" class="btn btn-primary" id="ask-screen">Ask for ' + esc(it.name) + ' to be screened</button></div></div></li>' +
+      (n ? '<li class="mw-nearest"><button type="button" data-area="' + esc(n.a.code) + '">' + icon('g-pin') + '<span>Nearest screened place<b>' + esc(n.a.name) + '</b><small>About ' + fmt(n.d) + ' km away</small></span></button></li>' : '');
+    var nb = $('.mw-nearest [data-area]'); if (nb) nb.onclick = function () { goArea(this.dataset.area); };
+    $('#ask-screen').onclick = function () {
+      var b = this; b.disabled = true; b.textContent = 'Sending…';
+      rpc('ls_request_area', { p_place: it.name, p_lat: it.lat, p_lon: it.lon }).then(function (r) {
+        var q = r && r[0] || {}, k = q.queue_position;
+        b.outerHTML = '<p class="mw-asked">' + icon('g-check') + '<span><b>Asked.</b> ' + (q.status === 'screening' ? 'It is being screened now.' : k > 1 ? 'It is number ' + k + ' on the list.' : 'It is next on the list.') + ' Search for it again in a day or two.</span></p>';
+      }).catch(function (e) { b.disabled = false; b.textContent = 'Try again'; toast(String(e.message || 'That did not send. Please try again.')); });
+    };
+  }
+
   var tt; function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(function () { el.classList.remove('on'); }, 2600); }
   function refresh(code) {
     kpis(); if (S.map) { paint(); list(); }
@@ -531,14 +586,16 @@
     if (S.tab === 'zones') zones();
     if (code && S.sel === code) select(code, false);
   }
-  function facts() {
+  function facts(again) {
     var r = S.run;
+    if (S.none) return;
     $('#run-line').textContent = S.n + ' clear Sentinel-2 passes from ' + r.current_scenes[0] + ' to ' + r.current_scenes[S.n - 1] + ', compared with ' + r.baseline_scene_count + ' passes from the same months of ' + r.baseline_years.join(', ') + '. Served from the ' + S.source + '.';
     $('#run-year').textContent = r.current_year;
-    $('#area-name').textContent = r.area;
+    $('#area-name').textContent = PLACE ? PLACE : r.area;
     var winter = r.season === 'winter-rain';
-    $('#area-when').textContent = 'Screened by satellite, ' + (winter ? 'December to March ' + r.current_year : 'June to September ' + r.current_year);
-    document.title = 'MetsiWatch · ' + r.area;
+    $('#area-when').textContent = (PLACE && PLACE !== r.area ? 'Part of ' + r.area + ' · screened ' : 'Screened by satellite, ') + (winter ? 'December to March ' + r.current_year : 'June to September ' + r.current_year);
+    if (again) return;
+    document.title = 'MetsiWatch · ' + (PLACE ? PLACE + ', ' : '') + r.area;
     if (r.note) $('#kpis').insertAdjacentHTML('beforebegin', '<p class="gt-note mw-areanote' + (r.reliability === 'low' ? ' low' : '') + '">' + icon('g-drop') + esc(r.note) + '</p>');
   }
 
@@ -552,6 +609,7 @@
       tab(t, true);
     }
     loadStreets();
+    if (NONE) { if (!S.map) tab('map'); noScreen(NONE); }
   }).catch(function (e) {
     $('#kpis').insertAdjacentHTML('beforebegin', '<p class="gt-note">The demo data could not load. Please refresh the page. (' + esc(e.message) + ')</p>');
   });
