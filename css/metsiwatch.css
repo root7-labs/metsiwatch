@@ -136,7 +136,7 @@
 .mw-pin{background:none;border:0}
 .mw-pin span{position:absolute;left:-7px;top:-7px;display:block;white-space:nowrap;padding:3px 9px 3px 20px;border-radius:999px;background:#EDEAE3;color:#0d1418;font-size:.8rem;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .mw-pin span::before{content:"";position:absolute;left:5px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#e8603c}
-.mw-none .gt-kpis,.mw-none .mw-areanote,.mw-none #tabs,.mw-none #tool-wet,.mw-none #tool-zones{display:none!important}
+.mw-none .gt-kpis,.mw-none .mw-areanote,.mw-none .gt-listhead .gt-pill,.mw-none .gt-listcap,.mw-none #tabs,.mw-none #tool-wet,.mw-none #tool-zones{display:none!important}
 .mw-nonecard{list-style:none;padding:.2rem 0}
 .mw-nonecard .mw-ask{border-color:rgba(242,180,90,.45)}
 .mw-nearest{list-style:none;margin-top:.6rem}

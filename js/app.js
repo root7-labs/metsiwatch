@@ -207,7 +207,7 @@
       S.dots[s.code] = m; S.layers.spots.addLayer(m);
     });
     var at = /[?&]at=(-?[0-9.]+),(-?[0-9.]+)/.exec(location.search);
-    if (at && !NONE) { S.map.setView([+at[1], +at[2]], PLACE ? 14 : 15); if (PLACE) pin([+at[1], +at[2]], PLACE); } else if (NONE) S.map.setView([NONE.lat, NONE.lon], 14); else S.map.fitBounds(bounds, { padding: [10, 10] });
+    if (at && !NONE) { S.map.setView([+at[1], +at[2]], PLACE ? 14 : 15); if (PLACE) pin([+at[1], +at[2]], PLACE); } else if (NONE) S.map.setView([NONE.lat, NONE.lon], 13); else S.map.fitBounds(bounds, { padding: [10, 10] });
     S.map.on('moveend', list);
     S.map.on('click', function () { if (!$('#card').hidden) closeCard(); });
     $('#tool-wet').onclick = function () { toggle(this, 'wet'); };
@@ -556,7 +556,7 @@
     if (S.noneBox) S.map.removeLayer(S.noneBox);
     S.noneBox = L.rectangle([[it.lat - DY, it.lon - DX], [it.lat + DY, it.lon + DX]], { color: '#F2B45A', weight: 2, dashArray: '8 6', fillColor: '#F2B45A', fillOpacity: 0.07, interactive: false }).addTo(S.map);
     pin([it.lat, it.lon], it.name);
-    S.map.setView([it.lat, it.lon], 14);
+    S.map.setView([it.lat, it.lon], 13);
     noneList();
   }
   function noneList() {
