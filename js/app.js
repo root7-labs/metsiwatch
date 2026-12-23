@@ -17,7 +17,7 @@
     other: { t: 'Something else', c: '#F2B45A', sub: 'garden, drain, sewer' },
     shut: { t: 'Could not get in', c: '#5b6670' }
   };
-  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v2';
+  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v3';
 
   var S = { run: null, spots: [], bal: null, source: '', map: null, layers: {}, dots: {}, sel: null, tab: 'map', crewMode: false, sample: false, streets: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -84,7 +84,7 @@
 
   /* street names: OpenStreetMap names from OpenFreeMap's vector tiles (the same source GridTrace uses), cached in this browser */
   function loadStreets() {
-    if (S.streets._v === 2) return;
+    if (S.streets._v === 3) return;
     var Z = 14, N = Math.pow(2, Z);
     var tx = function (lon) { return Math.floor((lon + 180) / 360 * N); };
     var ty = function (lat) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N); };
@@ -122,10 +122,12 @@
           places.forEach(function (p) { var dx = (p[1] - s.lon) * k, dy = p[0] - s.lat, d = dx * dx + dy * dy; if (d < nd) { nd = d; near = p[2]; } });
           var lim = Math.pow(150 / 111320, 2);
           var names = Object.keys(best).filter(function (n) { return best[n] < lim; }).sort(function (a, b) { return best[a] - best[b]; }).slice(0, 2);
+          var road = Object.keys(best).sort(function (a, b) { return best[a] - best[b]; })[0];
           if (names.length) S.streets[s.code] = names.join(' and ');
-          else if (near && nd < Math.pow(3000 / 111320, 2)) S.streets[s.code] = 'Open ground near ' + near;
+          else if (road && best[road] < Math.pow(500 / 111320, 2)) S.streets[s.code] = 'Near ' + road;
+          else if (near && nd < Math.pow(8000 / 111320, 2)) S.streets[s.code] = 'Open ground near ' + near;
         });
-        S.streets._v = 2;
+        S.streets._v = 3;
         try { localStorage.setItem(STREETS, JSON.stringify(S.streets)); } catch (e) { /* ignore */ }
         refresh();
       })
