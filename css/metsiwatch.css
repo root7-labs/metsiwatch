@@ -103,3 +103,10 @@
   .site-header,.mobile-nav,.site-footer,.stage-bg,.gt-top,#kpis,.gt-tabs,#t-map,#t-results,#t-zones,.gt-about,#sugg-wrap,.gt-panehead .pd-btns,.gt-jobacts,.gt-crewbar{display:none!important}
   #t-crew{display:block!important}
 }
+
+/* confidence: why a spot may not be wet ground */
+.mw-conf { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); border-left: 3px solid #7FE3C4; font-size: .9rem; line-height: 1.4; }
+.mw-conf b { display: block; margin-bottom: 2px; }
+.mw-conf ul { margin: 4px 0 0; padding-left: 18px; }
+.mw-conf.c-medium { border-left-color: #F2B45A; }
+.mw-conf.c-low { border-left-color: #FF9C85; }

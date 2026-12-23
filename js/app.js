@@ -53,7 +53,7 @@
         if (!r[0].length || !r[1].length) throw new Error('empty');
         var a = r[0][0];
         return { source: 'Root 7 database (live)', run: { area: a.name, bbox_lonlat: a.bbox_lonlat, current_scenes: a.current_scenes, baseline_scene_count: a.baseline_scene_count, current_year: a.current_year, baseline_years: a.baseline_years, generated: a.generated_at, excluded: a.excluded, tile: a.tile },
-          spots: r[1].map(function (s) { return { code: s.code, rank: s.rank, score: +s.score, lat: s.lat, lon: s.lon, area_m2: s.area_m2, contrast: +s.moisture_contrast, change: +s.moisture_change, persistence: +s.persistence, ndvi_now: +s.ndvi_now, ndvi_base: +s.ndvi_baseline }; }) };
+          spots: r[1].map(function (s) { return { code: s.code, rank: s.rank, score: +s.score, lat: s.lat, lon: s.lon, area_m2: s.area_m2, contrast: +s.moisture_contrast, change: +s.moisture_change, persistence: +s.persistence, ndvi_now: +s.ndvi_now, ndvi_base: +s.ndvi_baseline, confidence: s.confidence || null, flags: s.flags || [] }; }) };
       });
     return Promise.all([live.catch(function () { return local.then(function (d) { return { source: 'copy saved with this page', run: d.run, spots: d.spots }; }); }), bal])
       .then(function (r) { S.run = r[0].run; S.spots = r[0].spots; S.source = r[0].source; S.bal = r[1]; prep(); });
@@ -270,6 +270,8 @@
         '<span>' + icon('g-new') + (s.change > 0 ? 'Wetter than in <b>' + by[0] + '–' + String(by[by.length - 1]).slice(2) + '</b>' : 'Also wet in <b>past years</b>') + '</span>' +
         '<span>' + icon('g-area') + '<b>' + fmt(s.area_m2) + ' m²</b> wet patch</span>' +
       '</div>' +
+      (s.confidence ? '<div class="mw-conf c-' + s.confidence.toLowerCase() + '"><b>' + esc(s.confidence) + ' confidence</b>' +
+        (s.flags && s.flags.length ? '<ul>' + s.flags.map(function (f) { return '<li>' + esc(f) + '</li>'; }).join('') + '</ul>' : '<span>No roof, paving or garden signs found</span>') + '</div>' : '') +
       '<div class="mw-zline"><span>' + s.zone + ' loses</span><span class="gt-gapbar"><i class="b" style="width:' + (100 - z.nrw.share * 100) + '%"></i><i class="u" style="width:' + (z.nrw.share * 100) + '%"></i></span><b>' + pct(z.nrw.share) + '</b></div>' +
       (v ? '<ul class="gt-vhere"><li><span class="gt-vtag ' + (v.o === 'leak' ? 'bad' : 'ok') + '">' + OUT[v.o].t + '</span> ' + esc(new Date(v.t).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })) + (v.note ? ' · ' + esc(v.note) : '') + (v.sample ? ' · sample' : '') + '</li></ul>' : '') +
       '<div class="gt-acts3">' +
