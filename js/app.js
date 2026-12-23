@@ -231,11 +231,13 @@
   /* ---------- the card beside the map (a sheet on phones) ---------- */
   // Bring the map and card fully into view under the sticky section bar, so nothing on the card needs scrolling to reach.
   function showStage() {
-    var el = $('#t-map .gt-stage') || $('#t-map'); if (!el || (window.matchMedia && matchMedia('(max-width:1000px)').matches)) return;
-    var r = el.getBoundingClientRect(); if (r.top >= 0 && r.bottom <= innerHeight) return;
+    var phone = window.matchMedia && matchMedia('(max-width:1000px)').matches;
+    var el = phone ? $('#t-map .gt-map') : $('#t-map .gt-stage'); if (!el) return;
     var hh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
-    scrollTo({ top: r.top + scrollY - hh - $('#tabs').offsetHeight - 12, behavior: 'smooth' });
+    var r = el.getBoundingClientRect(), top = r.top + scrollY - hh - $('#tabs').offsetHeight - 12;
+    if (phone ? Math.abs(scrollY - top) > 40 : !(r.top >= 0 && r.bottom <= innerHeight)) scrollTo({ top: top, behavior: 'smooth' });
   }
+
   function openCard(html) {
     var c = $('#card'); c.innerHTML = html; c.hidden = false; c.scrollTop = 0;
     c.focus({ preventScroll: true });
