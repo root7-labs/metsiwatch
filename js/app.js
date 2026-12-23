@@ -8,7 +8,6 @@
   var BASE = (document.currentScript && document.currentScript.dataset.base) || '';
   var AREA = 'SES';
   var IMG = { w: 1392, h: 1020 };
-  var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
   // Sample supply zones for the demo. A municipality's own zone boundaries replace these.
   var SPLIT = { lon: 29.40, lat: -23.855 };
   var ZONE_OF = function (s) { return (s.lat >= SPLIT.lat ? (s.lon < SPLIT.lon ? 'Zone A' : 'Zone B') : (s.lon < SPLIT.lon ? 'Zone C' : 'Zone D')); };
@@ -18,7 +17,7 @@
     other: { t: 'Something else', c: '#F2B45A', sub: 'garden, drain, sewer' },
     shut: { t: 'Could not get in', c: '#5b6670' }
   };
-  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v1';
+  var TARIFF = 23.55, STORE = 'metsiwatch-v3', STREETS = 'metsiwatch-streets-v2';
 
   var S = { run: null, spots: [], bal: null, source: '', map: null, layers: {}, dots: {}, sel: null, tab: 'map', crewMode: false, sample: false, streets: {} };
   var $ = function (q, el) { return (el || document).querySelector(q); };
@@ -83,32 +82,54 @@
   function name(s) { return S.streets[s.code] || 'Wet spot ' + s.code.replace(/^[A-Z]+-/, ''); }
   function visit(code) { return D.visits[code] || (S.sample ? sampleVisits()[code] : null); }
 
-  /* street names: one Overpass call for the roads next to every spot, cached in this browser */
+  /* street names: OpenStreetMap names from OpenFreeMap's vector tiles (the same source GridTrace uses), cached in this browser */
   function loadStreets() {
-    if (S.streets._done) return;
-    var q = '[out:json][timeout:25];(' + S.spots.map(function (s) { return 'way(around:150,' + s.lat + ',' + s.lon + ')["highway"]["name"];'; }).join('') + ');out tags geom;';
-    var tryAt = function (i) {
-      if (i >= OVERPASS.length) return Promise.reject(new Error('no street names'));
-      return fetch(OVERPASS[i], { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } })
-        .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-        .catch(function () { return tryAt(i + 1); });
-    };
-    tryAt(0).then(function (d) {
-      var ways = d.elements.filter(function (w) { return w.geometry && w.tags && w.tags.name; });
-      S.spots.forEach(function (s) {
-        var k = Math.cos(s.lat * Math.PI / 180), best = {};
-        ways.forEach(function (w) {
-          var dmin = Infinity;
-          w.geometry.forEach(function (p) { var dx = (p.lon - s.lon) * k, dy = p.lat - s.lat, dd = dx * dx + dy * dy; if (dd < dmin) dmin = dd; });
-          var n = w.tags.name; if (!(n in best) || dmin < best[n]) best[n] = dmin;
+    if (S.streets._v === 2) return;
+    var Z = 14, N = Math.pow(2, Z);
+    var tx = function (lon) { return Math.floor((lon + 180) / 360 * N); };
+    var ty = function (lat) { var r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * N); };
+    var keys = {}; S.spots.forEach(function (s) { keys[tx(s.lon) + '_' + ty(s.lat)] = 1; });
+    var pts = [], places = [];
+    Promise.all([import('https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm'), import('https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm'),
+      fetch('https://tiles.openfreemap.org/planet').then(function (r) { return r.json(); })])
+      .then(function (m) {
+        var VT = m[0].VectorTile, Pbf = m[1].default, tpl = m[2].tiles[0];
+        return Promise.all(Object.keys(keys).map(function (k) {
+          var x = +k.split('_')[0], y = +k.split('_')[1];
+          return fetch(tpl.replace('{z}', Z).replace('{x}', x).replace('{y}', y)).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+            var L = new VT(new Pbf(new Uint8Array(buf))).layers;
+            var ll = function (ext, p) { var X = (x + p.x / ext) / N, Y = (y + p.y / ext) / N; return [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y))) * 180 / Math.PI, X * 360 - 180]; };
+            if (L.transportation_name) for (var i = 0; i < L.transportation_name.length; i++) {
+              var f = L.transportation_name.feature(i), nm = f.properties.name; if (!nm) continue;
+              f.loadGeometry().forEach(function (line) {
+                for (var j = 0; j < line.length; j++) {
+                  pts.push(ll(f.extent, line[j]).concat(nm));
+                  if (j) { var a = line[j - 1], c = line[j], st = Math.ceil(Math.hypot(c.x - a.x, c.y - a.y) / 30); for (var t = 1; t < st; t++) pts.push(ll(f.extent, { x: a.x + (c.x - a.x) * t / st, y: a.y + (c.y - a.y) * t / st }).concat(nm)); }
+                }
+              });
+            }
+            if (L.place) for (var q = 0; q < L.place.length; q++) {
+              var g = L.place.feature(q), pn = g.properties['name:en'] || g.properties.name, cls = g.properties['class'];
+              if (pn && /suburb|neighbourhood|quarter|village|town/.test(cls)) places.push(ll(g.extent, g.loadGeometry()[0][0]).concat(pn));
+            }
+          });
+        }));
+      })
+      .then(function () {
+        S.spots.forEach(function (s) {
+          var k = Math.cos(s.lat * Math.PI / 180), best = {}, near = null, nd = Infinity;
+          pts.forEach(function (p) { var dx = (p[1] - s.lon) * k, dy = p[0] - s.lat, d = dx * dx + dy * dy; if (!(p[2] in best) || d < best[p[2]]) best[p[2]] = d; });
+          places.forEach(function (p) { var dx = (p[1] - s.lon) * k, dy = p[0] - s.lat, d = dx * dx + dy * dy; if (d < nd) { nd = d; near = p[2]; } });
+          var lim = Math.pow(150 / 111320, 2);
+          var names = Object.keys(best).filter(function (n) { return best[n] < lim; }).sort(function (a, b) { return best[a] - best[b]; }).slice(0, 2);
+          if (names.length) S.streets[s.code] = names.join(' and ');
+          else if (near && nd < Math.pow(3000 / 111320, 2)) S.streets[s.code] = 'Open ground near ' + near;
         });
-        var names = Object.keys(best).sort(function (a, b) { return best[a] - best[b]; }).slice(0, 2);
-        if (names.length) S.streets[s.code] = names.join(' and ');
-      });
-      S.streets._done = 1;
-      try { localStorage.setItem(STREETS, JSON.stringify(S.streets)); } catch (e) { /* ignore */ }
-      refresh();
-    }).catch(function () { /* keep spot numbers */ });
+        S.streets._v = 2;
+        try { localStorage.setItem(STREETS, JSON.stringify(S.streets)); } catch (e) { /* ignore */ }
+        refresh();
+      })
+      .catch(function () { /* keep spot numbers */ });
   }
 
   /* ---------- headline numbers ---------- */
